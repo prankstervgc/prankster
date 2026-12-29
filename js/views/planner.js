@@ -1,0 +1,404 @@
+import { h, sprite, row, attempt, select, toast, pageHeader, confirmDialog, drawer, moreMenu, actionBar, multiSearch } from '../ui.js';
+import { state, save, uid } from '../store.js';
+import { loadTeam, extractPasteLinks } from '../paste.js';
+import { orderSlots, cluster, shared, hasCore, coreGroup, moveTeam, moveGroup } from '../model.js';
+import { family, find, megaFor } from '../dex.js';
+import { activeTeam, teamPicker } from './replays.js';
+
+let openId = null;
+const wanted = []; // Pokemon being searched for
+let draft = { name: '', text: '', html: '' };
+let dragging = null; // { type: 'team' | 'group', id }
+let clipboard = null;
+
+const persist = async (render) => { await save(); render(); };
+
+async function addMatchup(team, input, name) {
+  const { sets, title, url } = await loadTeam(input);
+  if (sets.length !== 6) throw new Error('That team does not have six Pok\u00e9mon.');
+  const species = sets.map((s) => s.species);
+  const exists = state.matchups.some((m) => m.teamId === team.id && m.url && m.url === url);
+  if (exists) return false;
+  const megas = sets.filter((x) => megaFor(x.species, x.item, x.moves)).map((x) => x.species);
+  const home = coreGroup(state.folders.filter((f) => f.teamId === team.id), species);
+  state.matchups.push({ id: uid(), teamId: team.id, name: name || title || species.slice(0, 2).join(' and '), url, species, megas, folderId: home?.id || '', plans: [{ picks: [] }], notes: '' });
+  return true;
+}
+
+// Anything typed here is kept if the drawer is closed by clicking away.
+function openAdd(team, render) {
+  const name = h('input', { value: draft.name, placeholder: 'Name (optional)', 'aria-label': 'Name', oninput: (e) => { draft.name = e.target.value; } });
+  const box = h('textarea', {
+    value: draft.text, 'aria-label': 'Teams to add',
+    placeholder: 'A Pok\u00e9paste link, team text, or a whole results page you copied',
+    oninput: (e) => { draft.text = e.target.value; },
+    onpaste: (e) => { draft.html = e.clipboardData.getData('text/html'); },
+  });
+  const clear = () => { draft = { name: '', text: '', html: '' }; };
+  const submit = (close) => attempt(async () => {
+    if (!box.value.trim()) throw new Error('Paste a team or a link first.');
+    const links = extractPasteLinks(box.value, draft.html);
+    const isTeamText = box.value.includes('\n- ');
+    let added = 0, failed = 0;
+    if (isTeamText || !links.length) added += (await addMatchup(team, box.value, name.value.trim())) ? 1 : 0;
+    else for (const link of links) {
+      try { added += (await addMatchup(team, link, links.length === 1 ? name.value.trim() : '')) ? 1 : 0; }
+      catch { failed++; }
+    }
+    toast(`Added ${added} ${added === 1 ? 'team' : 'teams'}.${failed ? ` ${failed} could not be read.` : ''}`);
+    clear();
+    close();
+    await persist(render);
+  });
+  drawer({
+    title: 'Add teams',
+    body: [name, box],
+    footer: (close) => [
+      h('button', { class: 'quiet', onclick: () => { clear(); close(); } }, 'Cancel'),
+      h('button', { onclick: submit(close) }, 'Add teams'),
+    ],
+  });
+}
+
+// Remembers where everything was, so a regroup can be taken back.
+const snapshot = (team) => {
+  state.undo = {
+    teamId: team.id,
+    folders: structuredClone(state.folders.filter((f) => f.teamId === team.id)),
+    places: Object.fromEntries(state.matchups.filter((m) => m.teamId === team.id).map((m) => [m.id, m.folderId])),
+  };
+};
+
+function undoGrouping(render) {
+  const { teamId, folders, places } = state.undo;
+  state.folders = [...state.folders.filter((f) => f.teamId !== teamId), ...folders];
+  for (const m of state.matchups) if (m.id in places) m.folderId = places[m.id];
+  state.undo = null;
+  persist(render);
+}
+
+// The Pokemon a group is built around, if its name or settings say.
+const coreOf = (f) => {
+  if (f.core) return f.core;
+  const names = f.name.split(' and ');
+  return names.length > 1 && names.every((n) => find(n).entry) ? names : [];
+};
+
+// Creates a group, or edits the one passed in.
+function openGroup(render, current) {
+  const team = activeTeam();
+  const teams = state.matchups.filter((m) => m.teamId === team.id);
+  const folders = state.folders.filter((f) => f.teamId === team.id);
+  let parentId = '';
+  const core = current ? [...coreOf(current)] : [];
+  const name = h('input', { value: current?.name || '', placeholder: current ? 'Group name' : 'Name (optional with Pok\u00e9mon)', 'aria-label': 'Group name' });
+
+  const counts = new Map();
+  for (const s of teams.flatMap((m) => m.species)) counts.set(s, (counts.get(s) || 0) + 1);
+  for (const s of core) if (!counts.has(s)) counts.set(s, 0); // still removable with no teams left
+  const common = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b));
+  const hint = current ? 'These are shown on the group. New teams with all of them join it.' : 'Pick Pok\u00e9mon to move every team that has all of them.';
+  const matches = h('p', { class: 'muted', role: 'status' });
+  const describe = () => {
+    const n = teams.filter((m) => hasCore(m.species, core)).length;
+    matches.textContent = current || !core.length ? hint : `${n} ${n === 1 ? 'team has' : 'teams have'} ${core.join(', ')}.`;
+  };
+  describe();
+  const chips = common.map((s) => h('button', {
+    type: 'button', class: core.includes(s) ? 'chip on' : 'chip', 'aria-pressed': String(core.includes(s)), title: s,
+    onclick: (e) => {
+      const i = core.indexOf(s);
+      if (i < 0) core.push(s); else core.splice(i, 1);
+      e.currentTarget.classList.toggle('on', i < 0);
+      e.currentTarget.setAttribute('aria-pressed', String(i < 0));
+      describe();
+    },
+  }, sprite(s, 'sm')));
+
+  const where = h('div', {});
+  const pickParent = () => where.replaceChildren(h('span', { class: 'label' }, 'Inside'),
+    select([['', 'No group'], ...folders.map((f) => [f.id, folderPath(f)])], parentId, (id) => { parentId = id; pickParent(); }, 'Inside'));
+  if (!current && folders.length) pickParent();
+
+  let close;
+  const submit = async () => {
+    // A name that was only the old Pokemon follows the new ones.
+    const typed = current && current.name === coreOf(current).join(' and ') && name.value.trim() === current.name ? '' : name.value.trim();
+    const value = typed || core.join(' and ');
+    if (!value) return toast('Give the group a name or pick its Pok\u00e9mon.');
+    if (current) Object.assign(current, { name: value, auto: false, core: [...core] });
+    else {
+      snapshot(team);
+      const folder = { id: uid(), teamId: team.id, name: value, parentId, closed: false, auto: false, core: [...core] };
+      state.folders.push(folder);
+      if (core.length) teams.filter((m) => hasCore(m.species, core)).forEach((m) => { m.folderId = folder.id; });
+    }
+    close();
+    await persist(render);
+  };
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  close = drawer({
+    title: current ? 'Edit group' : 'New group',
+    body: [name, h('span', { class: 'label' }, 'Pok\u00e9mon in this group'), matches, h('div', { class: 'palette' }, chips), where],
+    footer: (done) => [
+      h('button', { class: 'quiet', onclick: done }, 'Cancel'),
+      h('button', { onclick: submit }, current ? 'Save' : 'Create group'),
+    ],
+  });
+}
+
+const folderPath = (f) => {
+  const parent = state.folders.find((x) => x.id === f.parentId);
+  return parent ? `${folderPath(parent)} / ${f.name}` : f.name;
+};
+
+const inside = (folderId, ancestorId) => {
+  for (let f = state.folders.find((x) => x.id === folderId); f; f = state.folders.find((x) => x.id === f.parentId)) {
+    if (f.id === ancestorId) return true;
+  }
+  return false;
+};
+
+// Groups this button made can be rebuilt; groups you named or nested things in are left alone.
+const isAuto = (f) => (f.auto ?? coreOf(f).length > 0) && !state.folders.some((x) => x.parentId === f.id);
+
+async function autoGroup(team, render) {
+  const old = state.folders.filter((f) => f.teamId === team.id && isAuto(f));
+  const ids = new Set(old.map((f) => f.id));
+  const candidates = state.matchups.filter((m) => m.teamId === team.id
+    && (!m.folderId || ids.has(m.folderId) || !state.folders.some((f) => f.id === m.folderId)));
+  const groups = cluster(candidates);
+  if (!groups.length) return toast('No ungrouped teams are similar enough.');
+  snapshot(team);
+  state.folders = state.folders.filter((f) => !ids.has(f.id));
+  candidates.forEach((m) => { m.folderId = ''; });
+  for (const { core, teams } of groups) {
+    const folder = { id: uid(), teamId: team.id, name: core.join(' and '), parentId: '', closed: false, auto: true, core };
+    state.folders.push(folder);
+    teams.forEach((m) => { m.folderId = folder.id; });
+  }
+  await persist(render);
+  toast('Teams regrouped. Use Undo grouping to go back.');
+}
+
+// Marks an element as somewhere the dragged team or group can land.
+function dropTarget(el, render, place, apply) {
+  const clear = () => el.classList.remove('drop-before', 'drop-after', 'drop-inside');
+  el.addEventListener('dragover', (e) => {
+    const where = dragging && place(e);
+    if (!where) return;
+    e.preventDefault();
+    e.stopPropagation();
+    clear();
+    el.classList.add(`drop-${where}`);
+  });
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) clear(); });
+  el.addEventListener('drop', (e) => {
+    const where = dragging && place(e);
+    clear();
+    if (!where) return;
+    e.preventDefault();
+    e.stopPropagation();
+    apply(where);
+    dragging = null;
+    document.body.classList.remove('dragging');
+    persist(render);
+  });
+}
+
+function draggable(el, type, id) {
+  el.draggable = true;
+  el.addEventListener('dragstart', (e) => {
+    dragging = { type, id };
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', id);
+    setTimeout(() => document.body.classList.add('dragging'));
+  });
+  el.addEventListener('dragend', () => { dragging = null; document.body.classList.remove('dragging'); });
+}
+
+// How far down the element the pointer is, from 0 to 1.
+const depth = (el, e) => { const r = el.getBoundingClientRect(); return (e.clientY - r.top) / r.height; };
+
+function editor(team, m, render) {
+  const mine = team.sets.map((s) => s.species);
+  const folders = state.folders.filter((f) => f.teamId === team.id);
+  const others = state.matchups.filter((o) => o.teamId === team.id && o.id !== m.id && o.plans.some((p) => p.picks.length));
+  const similar = !m.plans.some((p) => p.picks.length) && others.find((o) => shared(o.species, m.species) >= 5);
+
+  const plan = (p, i) => {
+    const toggle = (species) => {
+      if (p.picks.includes(species)) p.picks = p.picks.filter((s) => s !== species);
+      else if (p.picks.length < 4) p.picks = [...p.picks, species];
+      persist(render);
+    };
+    return h('div', { class: 'plan' },
+      h('header', {}, h('h4', {}, `Plan ${'ABCDE'[i]}`),
+        h('button', { class: 'link', onclick: () => { clipboard = [...p.picks]; toast('Plan copied.'); render(); } }, 'Copy'),
+        clipboard ? h('button', { class: 'link', onclick: () => { p.picks = clipboard.filter((s) => mine.includes(s)); persist(render); } }, 'Paste') : null,
+        m.plans.length > 1 ? h('button', { class: 'link danger', onclick: () => { m.plans.splice(i, 1); persist(render); } }, 'Remove') : null),
+      h('div', { class: 'slots' }, ['Lead', 'Lead', 'Back', 'Back'].map((label, n) =>
+        h('div', { class: 'slot' }, sprite(p.picks[n], 'lg'), h('span', { class: 'muted' }, label)))),
+      h('div', { class: 'palette', role: 'group', 'aria-label': 'Your Pok\u00e9mon' }, mine.map((s) =>
+        h('button', { class: `chip${p.picks.includes(s) ? ' on' : ''}`, 'aria-pressed': String(p.picks.includes(s)), onclick: () => toggle(s) }, sprite(s)))));
+  };
+
+  return h('div', { class: 'editor' },
+    similar ? h('div', { class: 'hint' }, `${similar.name} shares ${shared(similar.species, m.species)} Pok\u00e9mon with this team.`,
+      h('button', { class: 'quiet', onclick: () => { m.plans = similar.plans.map((p) => ({ picks: [...p.picks] })); m.notes ||= similar.notes; persist(render); } }, 'Use its plan')) : null,
+    m.plans.map(plan),
+    m.plans.length < 5 ? h('button', { class: 'link add-plan', onclick: () => { m.plans.push({ picks: [] }); persist(render); } }, 'Add another plan') : null,
+    h('label', { class: 'note' }, 'Notes', h('textarea', { rows: 4, value: m.notes, onchange: async (e) => { m.notes = e.target.value; await save(); } })),
+    h('div', { class: 'fields' },
+      h('label', {}, 'Name', h('input', { value: m.name, onchange: (e) => { m.name = e.target.value.trim() || m.name; persist(render); } })),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Group'), select([['', 'No group'], ...folders.map((f) => [f.id, folderPath(f)])], m.folderId, (id) => { m.folderId = id; persist(render); }, 'Group'))),
+    h('div', { class: 'actions spread' },
+      m.url ? h('a', { href: m.url, target: '_blank', rel: 'noopener' }, 'Open paste') : h('span'),
+      h('button', { class: 'link danger', onclick: async () => { if (await confirmDialog(`This deletes the matchup ${m.name} and its plans.`)) { state.matchups = state.matchups.filter((x) => x !== m); persist(render); } } }, 'Delete matchup')));
+}
+
+// Your notes, and your plans on their own panel so they are not mistaken for the opponent.
+function glance(m) {
+  const plans = m.plans.map((p, i) => ({ ...p, letter: 'ABCDE'[i] })).filter((p) => p.picks.length);
+  const mons = (list) => h('span', { class: 'team' }, list.map((s) => sprite(s, 'sm')));
+  return h('div', { class: 'glance' },
+    h('p', { class: 'glance-note' }, m.notes),
+    h('div', { class: 'glance-plans' },
+      plans.length ? plans.map((p) => h('div', { class: 'glance-plan' },
+        h('b', {}, `Plan ${p.letter}`),
+        mons(p.picks.slice(0, 2)),
+        p.picks.length > 2 ? [h('span', { class: 'plus', title: 'Leads, then back' }, '+'), mons(p.picks.slice(2))] : null))
+        : h('span', { class: 'muted' }, 'No plan yet')));
+}
+
+// Takes every group away and leaves the teams.
+async function removeAllGroups(team, render) {
+  if (!await confirmDialog('This removes every group. All your teams are kept.', 'Remove groups')) return;
+  snapshot(team);
+  state.folders = state.folders.filter((f) => f.teamId !== team.id);
+  for (const m of state.matchups) if (m.teamId === team.id) m.folderId = '';
+  await persist(render);
+}
+
+export function planner({ render }) {
+  const team = activeTeam();
+  if (!team) return h('p', { class: 'empty-state' }, h('a', { href: '#/' }, 'Add your team'), ' to start planning.');
+  const matchups = state.matchups.filter((m) => m.teamId === team.id);
+  const folders = state.folders.filter((f) => f.teamId === team.id);
+
+  // A group and its subgroups line up together; teams outside any group line up with each other.
+  const rootOf = (id) => {
+    let f = folders.find((x) => x.id === id);
+    while (f && folders.some((x) => x.id === f.parentId)) f = folders.find((x) => x.id === f.parentId);
+    return f?.id || '';
+  };
+  const order = new Map();
+  for (const root of new Set(matchups.map((m) => rootOf(m.folderId)))) {
+    const list = matchups.filter((m) => rootOf(m.folderId) === root);
+    orderSlots(list, matchups).forEach((o, i) => order.set(list[i].id, o));
+  }
+
+  let visible = matchups;
+
+  const matchRow = (m) => {
+    const open = openId === m.id;
+    const toggle = () => { openId = open ? null : m.id; render(); };
+    const head = h('div', { class: 'matchup-head', onclick: (e) => { if (!e.target.closest('button')) toggle(); } },
+      h('span', { class: 'handle', 'aria-hidden': 'true' }),
+      h('div', { class: 'top-line' },
+        h('button', { class: 'name', 'aria-expanded': String(open), onclick: toggle }, m.name),
+        row(order.get(m.id), 'lg')),
+      open ? null : glance(m));
+    draggable(head, 'team', m.id);
+    const card = h('article', { class: `matchup${open ? ' open' : ''}` }, head, open ? editor(team, m, render) : null);
+    dropTarget(card, render,
+      (e) => (dragging.type === 'team' && dragging.id !== m.id ? (depth(card, e) < 0.5 ? 'before' : 'after') : null),
+      (where) => moveTeam(state.matchups, dragging.id, folders.some((f) => f.id === m.folderId) ? m.folderId : '', m.id, where === 'after'));
+    return card;
+  };
+
+  const removeGroup = async (f) => {
+    if (!await confirmDialog(`This removes the group ${f.name}. Its teams are kept.`, 'Remove')) return;
+    matchups.filter((m) => m.folderId === f.id).forEach((m) => { m.folderId = f.parentId; });
+    folders.filter((x) => x.parentId === f.id).forEach((x) => { x.parentId = f.parentId; });
+    state.folders = state.folders.filter((x) => x !== f);
+    persist(render);
+  };
+
+  const folder = (f) => {
+    const count = visible.filter((m) => inside(m.folderId, f.id)).length;
+    if (wanted.length && !count) return null;
+    const closed = f.closed && !wanted.length; // a search shows every match
+    const toggle = () => { f.closed = !f.closed; persist(render); };
+    const head = h('header', { onclick: (e) => { if (!e.target.closest('.dropdown')) toggle(); } },
+      h('span', { class: 'handle', 'aria-hidden': 'true' }),
+      h('button', { class: 'folder-name', 'aria-expanded': String(!closed), 'aria-label': `${f.name}, ${count} teams` },
+        h('span', { class: 'chevron' }, closed ? '\u25b8' : '\u25be'),
+        coreOf(f).length ? [row(coreOf(f), 'sm'), f.name === coreOf(f).join(' and ') ? null : f.name] : f.name,
+        h('span', { class: 'count' }, count)),
+      moreMenu(`Options for ${f.name}`, [
+        { label: 'Edit', pick: () => openGroup(render, f) },
+        { label: 'Remove group', danger: true, pick: () => removeGroup(f) },
+      ]));
+    draggable(head, 'group', f.id);
+    dropTarget(head, render,
+      (e) => {
+        if (dragging.type === 'team') return 'inside';
+        if (inside(f.id, dragging.id)) return null;
+        const d = depth(head, e);
+        return d < 0.3 ? 'before' : d > 0.7 ? 'after' : 'inside';
+      },
+      (where) => {
+        if (dragging.type === 'group') moveGroup(state.folders, dragging.id, f.id, where);
+        else moveTeam(state.matchups, dragging.id, f.id);
+      });
+    return h('section', { class: `folder${closed ? ' closed' : ''}` }, head,
+      closed ? null : h('div', { class: 'folder-body' },
+        folders.filter((x) => x.parentId === f.id).map(folder),
+        visible.filter((m) => m.folderId === f.id).map(matchRow)));
+  };
+
+  const unsorted = (loose) => {
+    const closed = state.unsortedClosed && !wanted.length;
+    const toggle = () => { state.unsortedClosed = !state.unsortedClosed; persist(render); };
+    const head = h('header', { onclick: toggle },
+      h('button', { class: 'folder-name', 'aria-expanded': String(!closed) },
+        h('span', { class: 'chevron' }, closed ? '\u25b8' : '\u25be'), 'Unsorted', h('span', { class: 'count' }, loose.length)));
+    dropTarget(head, render, () => (dragging.type === 'team' ? 'inside' : null), () => moveTeam(state.matchups, dragging.id, ''));
+    return h('section', { class: `folder${closed ? ' closed' : ''}` }, head,
+      closed ? null : h('div', { class: 'folder-body' }, loose.map(matchRow)));
+  };
+  const out = h('div', { class: 'drop-out' }, 'Drop a group here to move it to the top level');
+  dropTarget(out, render, () => (dragging.type === 'group' ? 'inside' : null), () => moveGroup(state.folders, dragging.id));
+
+  const more = [
+    { label: 'Group similar teams', pick: () => autoGroup(team, render) },
+    ...(folders.length ? [{ label: 'Remove all groups', danger: true, pick: () => removeAllGroups(team, render) }] : []),
+  ];
+
+  const species = [...new Set(matchups.flatMap((m) => m.species))].sort();
+  for (let i = wanted.length - 1; i >= 0; i--) if (!species.includes(wanted[i])) wanted.splice(i, 1);
+  const results = h('div', {});
+  function draw() {
+    visible = wanted.length ? matchups.filter((m) => hasCore(m.species, wanted)) : matchups;
+    const loose = visible.filter((m) => !folders.some((f) => f.id === m.folderId));
+    results.replaceChildren(...[
+      folders.filter((f) => !folders.some((x) => x.id === f.parentId)).map(folder),
+      folders.length ? [loose.length ? unsorted(loose) : null, out] : loose.map(matchRow),
+      wanted.length && !visible.length ? h('p', { class: 'empty-state' }, `No team has ${wanted.join(' and ')}.`) : null,
+    ].flat(Infinity).filter(Boolean));
+  }
+  draw();
+
+  return h('div', {},
+    pageHeader('Planner', teamPicker(render)),
+    h('div', { class: 'your-team' }, h('span', { class: 'muted' }, team.name), row(orderSlots([{ species: team.sets.map((s) => s.species), megas: team.sets.filter((x) => megaFor(x.species, x.item, x.moves)).map((x) => x.species) }], matchups.length ? matchups : undefined)[0], 'lg')),
+    matchups.length ? multiSearch({ options: species, picked: wanted, onchange: draw, label: 'Search by Pok\u00e9mon' }) : null,
+    results,
+    matchups.length ? null : h('p', { class: 'empty-state' }, 'Add the teams you expect to face.'),
+    actionBar(
+      h('button', { onclick: () => openAdd(team, render) }, 'Add teams'),
+      matchups.length ? h('button', { class: 'quiet', onclick: () => openGroup(render) }, 'New group') : null,
+      state.undo?.teamId === team.id ? h('button', { class: 'quiet', onclick: () => undoGrouping(render) }, 'Undo grouping') : null,
+      matchups.length ? moreMenu('More grouping options', more) : null));
+}
