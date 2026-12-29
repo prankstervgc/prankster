@@ -1,6 +1,6 @@
 import { h, sprite, row, attempt, select, toast, pageHeader, confirmDialog, drawer, moreMenu, actionBar, multiSearch } from '../ui.js';
 import { state, save, uid } from '../store.js';
-import { loadTeam, extractPasteLinks } from '../paste.js';
+import { loadTeam, extractPasteLinks, isMatchPage, fetchMatchPage, pagePastes, isStandings, standingsPastes, fetchStandings } from '../paste.js';
 import { orderSlots, cluster, shared, hasCore, coreGroup, moveTeam, moveGroup } from '../model.js';
 import { family, find, megaFor } from '../dex.js';
 import { activeTeam, teamPicker } from './replays.js';
@@ -8,6 +8,7 @@ import { activeTeam, teamPicker } from './replays.js';
 let openId = null;
 const wanted = []; // Pokemon being searched for
 let draft = { name: '', text: '', html: '' };
+let cutoff = 8; // how far down a tournament's standings to import; 0 is everyone
 let dragging = null; // { type: 'team' | 'group', id }
 let clipboard = null;
 
@@ -30,29 +31,70 @@ function openAdd(team, render) {
   const name = h('input', { value: draft.name, placeholder: 'Name (optional)', 'aria-label': 'Name', oninput: (e) => { draft.name = e.target.value; } });
   const box = h('textarea', {
     value: draft.text, 'aria-label': 'Teams to add',
-    placeholder: 'A Pok\u00e9paste link, team text, or a whole results page you copied',
-    oninput: (e) => { draft.text = e.target.value; },
+    placeholder: 'A paste link, a Victory Road tournament or World Cup match link, team text, or a results page you copied',
+    oninput: (e) => { draft.text = e.target.value; showCutoff(); },
     onpaste: (e) => { draft.html = e.clipboardData.getData('text/html'); },
   });
   const clear = () => { draft = { name: '', text: '', html: '' }; };
-  const submit = (close) => attempt(async () => {
+  // Only a tournament page has placings to choose between.
+  const choice = h('div', {});
+  function showCutoff() {
+    if (!isStandings(draft.text)) return choice.replaceChildren();
+    choice.replaceChildren(h('span', { class: 'label' }, 'Which teams'),
+      select([['8', 'Top 8'], ['16', 'Top 16'], ['32', 'Top 32'], ['64', 'Top 64'], ['0', 'Everyone']], String(cutoff),
+        (v) => { cutoff = Number(v); showCutoff(); }, 'Which teams'));
+  }
+  showCutoff();
+  let busy = false;
+  const add = (close, button) => attempt(async () => {
     if (!box.value.trim()) throw new Error('Paste a team or a link first.');
-    const links = extractPasteLinks(box.value, draft.html);
+    let html = draft.html;
+    if (isMatchPage(box.value)) {
+      toast('Reading the match page.');
+      html = await fetchMatchPage(box.value.trim());
+      if (!html) throw new Error('The extension could not read that page. Reload it, or copy the whole page and paste it here.');
+    }
     const isTeamText = box.value.includes('\n- ');
+    // Page markup says whose team each link is; otherwise take the links as they come.
+    let pastes = isTeamText || !html ? [] : standingsPastes(html);
+    if (isStandings(box.value)) {
+      toast('Reading the tournament page.');
+      pastes = await fetchStandings(box.value);
+      if (!pastes.length) throw new Error('There are no teams on that page yet.');
+    }
+    if (isStandings(box.value) && cutoff) pastes = pastes.filter((p) => p.place <= cutoff);
+    if (!pastes.length && !isTeamText && html) pastes = pagePastes(html);
+    if (!isTeamText && !pastes.length) pastes = extractPasteLinks(box.value, html).map((url) => ({ url, name: '' }));
     let added = 0, failed = 0;
-    if (isTeamText || !links.length) added += (await addMatchup(team, box.value, name.value.trim())) ? 1 : 0;
-    else for (const link of links) {
-      try { added += (await addMatchup(team, link, links.length === 1 ? name.value.trim() : '')) ? 1 : 0; }
-      catch { failed++; }
+    if (isMatchPage(box.value) && !pastes.length) throw new Error('There are no teams on that page yet.');
+    if (!pastes.length) added += (await addMatchup(team, box.value, name.value.trim())) ? 1 : 0;
+    else {
+      if (pastes.length > 1) toast(`Reading ${pastes.length} teams.`);
+      for (const [i, paste] of pastes.entries()) {
+        button.textContent = `Adding ${i + 1} of ${pastes.length}`;
+        try { added += (await addMatchup(team, paste.url, pastes.length === 1 ? name.value.trim() || paste.name : paste.name)) ? 1 : 0; }
+        catch { failed++; }
+      }
     }
     toast(`Added ${added} ${added === 1 ? 'team' : 'teams'}.${failed ? ` ${failed} could not be read.` : ''}`);
     clear();
     close();
     await persist(render);
   });
+  // A long import cannot be started twice.
+  const submit = (close) => async (e) => {
+    if (busy) return;
+    busy = true;
+    const button = e.currentTarget;
+    button.disabled = true;
+    await add(close, button)();
+    busy = false;
+    button.disabled = false;
+    button.textContent = 'Add teams';
+  };
   drawer({
     title: 'Add teams',
-    body: [name, box],
+    body: [name, box, choice],
     footer: (close) => [
       h('button', { class: 'quiet', onclick: () => { clear(); close(); } }, 'Cancel'),
       h('button', { onclick: submit(close) }, 'Add teams'),

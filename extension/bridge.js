@@ -18,6 +18,15 @@ window.addEventListener('message', (event) => {
   if (event.data?.type === 'vgc-ack') chrome.storage.local.remove(event.data.keys.map((k) => `game:${k}`));
 });
 
+// The app asks for a match page; only the extension can fetch it.
+window.addEventListener('message', async (event) => {
+  if (event.source !== window || event.data?.type !== 'vgc-page' || !ready) return;
+  const { url } = event.data;
+  window.postMessage({ type: 'vgc-page-started', url }, location.origin);
+  const answer = await chrome.runtime.sendMessage({ type: 'page', url }).catch(() => null);
+  window.postMessage({ type: 'vgc-page-result', url, html: answer?.html || '' }, location.origin);
+});
+
 chrome.storage.onChanged.addListener((changes) => {
   if (Object.values(changes).some((c) => c.newValue)) send();
 });

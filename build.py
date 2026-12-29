@@ -31,7 +31,7 @@ if len(sys.argv) > 1:
             script['matches'] = [match]
     with zipfile.ZipFile(out / 'prankster-extension.zip', 'w') as z:
         z.writestr('prankster-extension/manifest.json', json.dumps(manifest, indent=2))
-        for name in ('capture.js', 'relay.js', 'bridge.js'):
+        for name in ('capture.js', 'relay.js', 'bridge.js', 'background.js'):
             z.write(root / 'extension' / name, f'prankster-extension/{name}')
 
 print(f'Ready in {out}')

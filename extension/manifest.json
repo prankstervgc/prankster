@@ -1,9 +1,11 @@
 {
   "manifest_version": 3,
   "name": "VGC companion capture",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Sends your finished Showdown battles to VGC companion.",
   "permissions": ["storage", "unlimitedStorage"],
+  "host_permissions": ["https://worldcupvgc.com/*", "https://www.worldcupvgc.com/*"],
+  "background": { "service_worker": "background.js" },
   "content_scripts": [
     { "matches": ["https://play.pokemonshowdown.com/*"], "js": ["capture.js"], "world": "MAIN", "run_at": "document_idle" },
     { "matches": ["https://play.pokemonshowdown.com/*"], "js": ["relay.js"], "run_at": "document_start" },
