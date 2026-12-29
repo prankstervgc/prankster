@@ -135,7 +135,8 @@ button.name { background:none; border:0; color:var(--ink); text-align:left; padd
 .fields { display:flex; gap:16px; flex-wrap:wrap; margin-bottom:24px }
 .fields label { display:flex; flex-direction:column; gap:6px; font-weight:600; flex:1 }
 .team-line { display:flex; gap:16px; align-items:center; flex-wrap:wrap; justify-content:space-between; padding:12px 0; border-top:1px solid var(--line) }
-.toast { position:fixed; bottom:96px; left:50%; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:10px 18px; border-radius:var(--r); z-index:10 }
+.toasts { position:fixed; inset:auto; margin:0; border:0; padding:0; background:transparent; overflow:visible; bottom:96px; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:8px; width:max-content; max-width:min(520px,calc(100vw - 32px)); z-index:40; pointer-events:none }
+.toast { background:var(--ink); color:var(--bg); padding:10px 18px; border-radius:var(--r); text-align:center }
 
 .dropdown { position:relative; display:inline-block }
 button.trigger { display:flex; align-items:center; justify-content:space-between; gap:16px; min-width:140px; background:var(--surface); color:var(--ink); border:1px solid var(--line); font-weight:400; padding:10px 14px }
@@ -203,3 +204,9 @@ button.item.active { background:color-mix(in srgb,var(--accent) 12%,transparent)
 .name-form { margin-bottom:20px }
 
 .badge { padding:2px 10px; border-radius:999px; background:var(--accent); color:var(--surface); font-size:13px; font-weight:700 }
+
+.pick-list { display:flex; flex-direction:column }
+.pick { display:flex; gap:14px; align-items:center; padding:12px 0; border-bottom:1px solid var(--line); cursor:pointer }
+.pick input { width:18px; height:18px; flex:none; accent-color:var(--bad) }
+.pick > span { display:flex; flex-direction:column; gap:4px; min-width:0 }
+.pick.all { font-weight:700 }

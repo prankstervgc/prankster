@@ -53,10 +53,16 @@ export function confirmDialog(message, options = {}) {
   });
 }
 
+// Messages stack, newest at the bottom, so none covers another.
 export function toast(message) {
-  const el = h('div', { class: 'toast', role: 'status' }, message);
-  document.body.append(el);
-  setTimeout(() => el.remove(), 4000);
+  let stack = document.querySelector('.toasts');
+  if (!stack) document.body.append(stack = h('div', { class: 'toasts', role: 'status', popover: 'manual' }));
+  const el = h('div', { class: 'toast' }, message);
+  stack.append(el);
+  // Showing it again lifts the stack above any side panel or popup opened since.
+  if (stack.matches(':popover-open')) stack.hidePopover();
+  stack.showPopover();
+  setTimeout(() => { el.remove(); if (!stack.childElementCount) stack.remove(); }, 5000);
 }
 
 // Runs an async action from a button or form, showing any error.

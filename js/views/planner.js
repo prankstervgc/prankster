@@ -102,6 +102,48 @@ function openAdd(team, render) {
   });
 }
 
+// Tick the teams to take out of the planner, several at once.
+function openRemove(team, render) {
+  const teams = state.matchups.filter((m) => m.teamId === team.id);
+  const picked = new Set();
+  let button;
+  const count = () => {
+    button.disabled = !picked.size;
+    button.textContent = picked.size ? `Remove ${picked.size} ${picked.size === 1 ? 'team' : 'teams'}` : 'Remove teams';
+    all.checked = picked.size === teams.length;
+  };
+  const boxes = teams.map((m) => h('input', {
+    type: 'checkbox', onchange: (e) => { if (e.target.checked) picked.add(m.id); else picked.delete(m.id); count(); },
+  }));
+  const all = h('input', {
+    type: 'checkbox',
+    onchange: () => {
+      boxes.forEach((box, i) => { box.checked = all.checked; if (all.checked) picked.add(teams[i].id); else picked.delete(teams[i].id); });
+      count();
+    },
+  });
+  const remove = async (close) => {
+    const n = picked.size;
+    const what = n === 1 ? teams.find((m) => picked.has(m.id)).name : `${n} teams`;
+    if (!await confirmDialog(`This removes ${what} from your planner, with their plans and notes. Your replays are kept.`, 'Remove')) return;
+    state.matchups = state.matchups.filter((m) => !picked.has(m.id));
+    close();
+    await persist(render);
+    toast(`Removed ${n} ${n === 1 ? 'team' : 'teams'}.`);
+  };
+  drawer({
+    title: 'Remove teams',
+    body: h('div', { class: 'pick-list' },
+      h('label', { class: 'pick all' }, all, 'Select all'),
+      teams.map((m, i) => h('label', { class: 'pick' }, boxes[i], h('span', {}, h('strong', {}, m.name), row(m.species, 'sm'))))),
+    footer: (close) => {
+      button = h('button', { class: 'danger', onclick: () => remove(close) }, 'Remove teams');
+      button.disabled = true;
+      return [h('button', { class: 'quiet', onclick: close }, 'Cancel'), button];
+    },
+  });
+}
+
 // Remembers where everything was, so a regroup can be taken back.
 const snapshot = (team) => {
   state.undo = {
@@ -416,6 +458,7 @@ export function planner({ render }) {
   const more = [
     { label: 'Group similar teams', pick: () => autoGroup(team, render) },
     ...(folders.length ? [{ label: 'Remove all groups', danger: true, pick: () => removeAllGroups(team, render) }] : []),
+    { label: 'Remove teams', danger: true, pick: () => openRemove(team, render) },
   ];
 
   const species = [...new Set(matchups.flatMap((m) => m.species))].sort();
@@ -442,5 +485,5 @@ export function planner({ render }) {
       h('button', { onclick: () => openAdd(team, render) }, 'Add teams'),
       matchups.length ? h('button', { class: 'quiet', onclick: () => openGroup(render) }, 'New group') : null,
       state.undo?.teamId === team.id ? h('button', { class: 'quiet', onclick: () => undoGrouping(render) }, 'Undo grouping') : null,
-      matchups.length ? moreMenu('More grouping options', more) : null));
+      matchups.length ? moreMenu('More options', more) : null));
 }
