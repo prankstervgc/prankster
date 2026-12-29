@@ -43,7 +43,7 @@ export async function sync(pages = 1) {
       const res = await fetch(`${HOST}/search.json?user=${encodeURIComponent(toID(name))}${before}`);
       if (!res.ok) throw new Error('Showdown search is not responding.');
       const list = await res.json();
-      const fresh = list.filter((r) => /vgc/i.test(r.id) && !games.some((g) => g.id === r.id) && !state.deleted.includes(r.id));
+      const fresh = list.filter((r) => /vgc/i.test(r.id) && !games.some((g) => g.id === r.id && g.url) && !state.deleted.includes(r.id));
       for (const r of fresh) {
         const one = await fetch(`${HOST}/${r.id}.json`);
         if (!one.ok) continue;

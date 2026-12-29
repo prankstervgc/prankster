@@ -35,21 +35,40 @@
     }
   }
 
+  // Keeps the link if this is one of our own uploads.
+  function claim(full) {
+    const id = [...uploads].find((x) => full === x || full.startsWith(`${x}-`));
+    if (!id) return false; // anything else, including uploads you asked for
+    uploads.delete(id);
+    post({ key: `${id}:url`, id, url: `https://replay.pokemonshowdown.com/${full}` });
+    return true;
+  }
+
+  // The server's "your replay has been uploaded" popup.
+  function uploaded(data) {
+    if (!data.startsWith('|popup|') || !data.includes('replay has been uploaded')) return false;
+    const link = data.match(/https:\/\/replay\.pokemonshowdown\.com\/([a-z0-9-]+)/);
+    return !!link && claim(link[1]);
+  }
+
   function hook() {
     const app = window.app;
     if (!app?.receive || !app.user) return setTimeout(hook, 300);
     const receive = app.receive;
     app.receive = function (data) {
-      try { if (typeof data === 'string') inspect(data); } catch (e) { console.warn('[VGC companion]', e); }
+      try {
+        if (typeof data === 'string') {
+          if (uploaded(data)) return undefined; // nothing for you to close
+          inspect(data);
+        }
+      } catch (e) { console.warn('[VGC companion]', e); }
       return receive.apply(this, arguments);
     };
+    // Some servers have the page do the upload, which ends in this popup instead.
     const addPopup = app.addPopup;
     app.addPopup = function (type, data) {
-      const full = String(data?.id || '');
-      const id = type && type === window.ReplayUploadedPopup && [...uploads].find((x) => full === x || full.startsWith(`${x}-`));
-      if (!id) return addPopup.apply(this, arguments); // anything else, including uploads you asked for
-      uploads.delete(id);
-      post({ key: `${id}:url`, id, url: `https://replay.pokemonshowdown.com/${full}` });
+      if (type && type === window.ReplayUploadedPopup && claim(String(data?.id || ''))) return undefined;
+      return addPopup.apply(this, arguments);
     };
     console.info('[VGC companion] capture is on');
   }
