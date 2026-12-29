@@ -1,9 +1,10 @@
 import { h, sprite, row, attempt, select, toast, pageHeader, confirmDialog, drawer, moreMenu, actionBar, multiSearch } from '../ui.js';
 import { state, save, uid } from '../store.js';
 import { loadTeam, extractPasteLinks, isMatchPage, fetchMatchPage, pagePastes, isStandings, standingsPastes, fetchStandings } from '../paste.js';
-import { orderSlots, cluster, shared, hasCore, coreGroup, moveTeam, moveGroup } from '../model.js';
+import { orderSlots, cluster, shared, hasCore, coreGroup, moveTeam, moveGroup, sameTeam } from '../model.js';
 import { family, find, megaFor } from '../dex.js';
 import { activeTeam, teamPicker } from './replays.js';
+import { PACKS } from '../starter.js';
 
 let openId = null;
 const wanted = []; // Pokemon being searched for
@@ -111,6 +112,60 @@ function openAdd(team, render) {
       h('button', { class: 'quiet', onclick: () => { clear(); close(); } }, 'Cancel'),
       h('button', { onclick: submit(close) }, 'Add teams'),
     ],
+  });
+}
+
+// Ready-made packs, so a new planner does not start empty. Pick a pack, then pick from it.
+function openStarters(team, render) {
+  const close = drawer({
+    title: 'Starter pack',
+    body: h('div', { class: 'pick-list' }, PACKS.map((pack) => h('button', {
+      class: 'pack', onclick: () => { close(); openPack(team, pack, render); },
+    }, h('strong', {}, pack.name), h('span', { class: 'muted' }, `${pack.teams.length} teams`)))),
+    footer: (done) => [h('button', { class: 'quiet', onclick: done }, 'Cancel')],
+  });
+}
+
+function openPack(team, pack, render) {
+  const mine = state.matchups.filter((m) => m.teamId === team.id);
+  const offered = pack.teams.filter((s) => !mine.some((m) => m.url === s.url));
+  const picked = new Set();
+  let button;
+  const count = () => {
+    button.disabled = !picked.size;
+    button.textContent = picked.size ? `Add ${picked.size} ${picked.size === 1 ? 'team' : 'teams'}` : 'Add teams';
+    all.checked = picked.size === offered.length;
+  };
+  const boxes = offered.map((s) => h('input', {
+    type: 'checkbox', onchange: (e) => { if (e.target.checked) picked.add(s); else picked.delete(s); count(); },
+  }));
+  const all = h('input', {
+    type: 'checkbox',
+    onchange: () => {
+      boxes.forEach((box, i) => { box.checked = all.checked; if (all.checked) picked.add(offered[i]); else picked.delete(offered[i]); });
+      count();
+    },
+  });
+  const add = async (done) => {
+    const group = groupNamed(team, pack.name);
+    for (const s of offered.filter((x) => picked.has(x))) {
+      state.matchups.push({ id: uid(), teamId: team.id, name: s.name, url: s.url, species: [...s.species], megas: [...s.megas], folderId: group.id, plans: [{ picks: [] }], notes: '' });
+    }
+    done();
+    await persist(render);
+    toast(`Added ${picked.size} ${picked.size === 1 ? 'team' : 'teams'}.`);
+  };
+  const close = drawer({
+    title: pack.name,
+    body: offered.length ? h('div', { class: 'pick-list adding' },
+      h('label', { class: 'pick all' }, all, 'Select all'),
+      offered.map((s, i) => h('label', { class: 'pick' }, boxes[i], h('span', {}, h('strong', {}, s.name), row(s.species, 'sm')))))
+      : h('p', { class: 'muted' }, 'Every team in this pack is already in your planner.'),
+    footer: (done) => {
+      button = h('button', { onclick: () => add(done) }, 'Add teams');
+      button.disabled = true;
+      return [h('button', { class: 'quiet', onclick: () => { close(); openStarters(team, render); } }, 'Back'), button];
+    },
   });
 }
 
@@ -495,6 +550,7 @@ export function planner({ render }) {
     matchups.length ? null : h('p', { class: 'empty-state' }, 'Add the teams you expect to face.'),
     actionBar(
       h('button', { onclick: () => openAdd(team, render) }, 'Add teams'),
+      h('button', { class: 'quiet', onclick: () => openStarters(team, render) }, 'Starter pack'),
       matchups.length ? h('button', { class: 'quiet', onclick: () => openGroup(render) }, 'New group') : null,
       state.undo?.teamId === team.id ? h('button', { class: 'quiet', onclick: () => undoGrouping(render) }, 'Undo grouping') : null,
       matchups.length ? moreMenu('More options', more) : null));

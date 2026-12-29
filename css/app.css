@@ -216,3 +216,6 @@ button.item.active { background:color-mix(in srgb,var(--accent) 12%,transparent)
 
 .site-foot { max-width:1056px; margin:0 auto; padding:24px 20px 112px; font-size:13px; color:var(--muted); text-align:center }
 .site-foot p { margin:0 0 6px }
+
+.pick-list.adding input { accent-color:var(--accent) }
+.pick-list button.pack { display:flex; justify-content:space-between; gap:14px; align-items:center; text-align:left; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:var(--r); padding:20px; margin-bottom:12px }
