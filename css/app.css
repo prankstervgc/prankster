@@ -213,3 +213,6 @@ button.item.active { background:color-mix(in srgb,var(--accent) 12%,transparent)
 .pick input { width:18px; height:18px; flex:none; accent-color:var(--bad) }
 .pick > span { display:flex; flex-direction:column; gap:4px; min-width:0 }
 .pick.all { font-weight:700 }
+
+.site-foot { max-width:1056px; margin:0 auto; padding:24px 20px 112px; font-size:13px; color:var(--muted); text-align:center }
+.site-foot p { margin:0 0 6px }
