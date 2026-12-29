@@ -14,6 +14,7 @@ out = root / 'site'
 shutil.rmtree(out, ignore_errors=True)
 out.mkdir()
 shutil.copy(root / 'index.html', out)
+shutil.copy(root / 'privacy.html', out)
 for folder in ('css', 'js', 'img'):
     shutil.copytree(root / folder, out / folder, ignore=shutil.ignore_patterns('.*'))
 
@@ -33,5 +34,15 @@ if len(sys.argv) > 1:
         z.writestr('prankster-extension/manifest.json', json.dumps(manifest, indent=2))
         for name in ('capture.js', 'relay.js', 'bridge.js', 'background.js'):
             z.write(root / 'extension' / name, f'prankster-extension/{name}')
+        for icon in sorted((root / 'extension' / 'icons').glob('*.png')):
+            z.write(icon, f'prankster-extension/icons/{icon.name}')
+
+    # The Chrome Web Store wants the same files at the top of the zip. It stays out of the website.
+    store = root / 'store'
+    store.mkdir(exist_ok=True)
+    with zipfile.ZipFile(out / 'prankster-extension.zip') as download, zipfile.ZipFile(store / 'upload.zip', 'w') as z:
+        for name in download.namelist():
+            z.writestr(name.removeprefix('prankster-extension/'), download.read(name))
+    print(f'Store upload in {store}')
 
 print(f'Ready in {out}')

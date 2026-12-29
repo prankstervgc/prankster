@@ -23,8 +23,9 @@ window.addEventListener('message', async (event) => {
   if (event.source !== window || event.data?.type !== 'vgc-page' || !ready) return;
   const { url } = event.data;
   window.postMessage({ type: 'vgc-page-started', url }, location.origin);
-  const answer = await chrome.runtime.sendMessage({ type: 'page', url }).catch(() => null);
-  window.postMessage({ type: 'vgc-page-result', url, html: answer?.html || '' }, location.origin);
+  let answer;
+  try { answer = await chrome.runtime.sendMessage({ type: 'page', url }); } catch { /* reloaded since this page opened */ }
+  window.postMessage({ type: 'vgc-page-result', url, html: answer?.html || '', error: answer?.error || '', stale: !answer }, location.origin);
 });
 
 chrome.storage.onChanged.addListener((changes) => {

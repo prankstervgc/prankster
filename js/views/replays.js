@@ -1,4 +1,4 @@
-import { h, row, attempt, select, toast, sprite, pageHeader, confirmDialog, drawer, actionBar } from '../ui.js';
+import { h, row, attempt, select, toast, sprite, pageHeader, confirmDialog, drawer, actionBar, moreMenu } from '../ui.js';
 import { state, save, games, putGame, removeGame, uid } from '../store.js';
 import { view, sets, matchupFor, planUsed, sameTeam, orderSlots, coreGroup, faced } from '../model.js';
 import { addLink } from '../showdown.js';
@@ -191,6 +191,97 @@ function openAddReplay(render) {
   });
 }
 
+let dragged = null; // id of the set being dragged
+
+const keep = async (render) => { await save(); render(); };
+
+// Creates a group, or edits the one passed in, by ticking the sets that belong to it.
+function openSetGroup(all, render, current) {
+  const name = h('input', { value: current?.name || '', placeholder: 'Group name', 'aria-label': 'Group name' });
+  const picked = new Set(all.filter((s) => current && state.setGroup[s.id] === current.id).map((s) => s.id));
+  const rows = all.map((s) => {
+    const first = s.games[0];
+    const box = h('input', { type: 'checkbox', checked: picked.has(s.id), onchange: () => { if (box.checked) picked.add(s.id); else picked.delete(s.id); } });
+    return h('label', { class: 'pick' }, box, h('span', {},
+      h('strong', {}, `${first.opp.name || 'Unknown opponent'}, ${s.wins}-${s.losses}`), row(first.opp.preview, 'sm')));
+  });
+  let close;
+  const submit = async () => {
+    if (!name.value.trim()) return toast('Give the group a name.');
+    const group = current || { id: uid(), name: '', closed: false };
+    group.name = name.value.trim();
+    if (!current) state.replayGroups.push(group);
+    for (const s of all) {
+      if (picked.has(s.id)) state.setGroup[s.id] = group.id;
+      else if (state.setGroup[s.id] === group.id) delete state.setGroup[s.id];
+    }
+    close();
+    await keep(render);
+  };
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  close = drawer({
+    title: current ? 'Edit group' : 'New group',
+    body: [name, h('div', { class: 'pick-list' }, rows)],
+    footer: (done) => [h('button', { class: 'quiet', onclick: done }, 'Cancel'), h('button', { onclick: submit }, current ? 'Save' : 'Create group')],
+  });
+}
+
+async function removeSetGroups(groups, message, render) {
+  if (!await confirmDialog(message, 'Remove')) return;
+  const gone = new Set(groups.map((g) => g.id));
+  state.replayGroups = state.replayGroups.filter((g) => !gone.has(g.id));
+  for (const [set, group] of Object.entries(state.setGroup)) if (gone.has(group)) delete state.setGroup[set];
+  await keep(render);
+}
+
+// The list of sets, inside groups once any have been made.
+function groupedSets(shown, all, render) {
+  const groups = state.replayGroups;
+  if (!groups.length) return shown.map((s) => setCard(s, render));
+  const card = (s) => {
+    const el = setCard(s, render);
+    if (!expanded.has(s.id)) {
+      el.draggable = true;
+      el.addEventListener('dragstart', (e) => { dragged = s.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id); });
+      el.addEventListener('dragend', () => { dragged = null; });
+    }
+    return el;
+  };
+  const section = (title, list, closed, toggle, groupId, menu) => {
+    const wins = list.filter((s) => s.wins > s.losses).length, losses = list.filter((s) => s.losses > s.wins).length;
+    const head = h('header', { onclick: (e) => { if (!e.target.closest('.dropdown')) toggle(); } },
+      h('button', { class: 'folder-name', 'aria-expanded': String(!closed) },
+        h('span', { class: 'chevron' }, closed ? '\u25b8' : '\u25be'), title,
+        h('span', { class: 'count' }, list.length ? `${wins}-${losses}` : 'Empty')),
+      menu);
+    head.addEventListener('dragover', (e) => { if (dragged) { e.preventDefault(); head.classList.add('drop-inside'); } });
+    head.addEventListener('dragleave', () => head.classList.remove('drop-inside'));
+    head.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      if (!dragged) return;
+      if (groupId) state.setGroup[dragged] = groupId; else delete state.setGroup[dragged];
+      dragged = null;
+      await keep(render);
+    });
+    return h('section', { class: `folder${closed ? ' closed' : ''}` }, head, closed ? null : h('div', { class: 'folder-body' }, list.map(card)));
+  };
+  const inGroup = (s) => groups.some((g) => g.id === state.setGroup[s.id]);
+  const loose = shown.filter((s) => !inGroup(s));
+  return [
+    groups.map((g) => {
+      const list = shown.filter((s) => state.setGroup[s.id] === g.id);
+      // A group with nothing matching the filters is hidden, unless it has nothing at all.
+      if (!list.length && Object.values(state.setGroup).includes(g.id)) return null;
+      return section(g.name, list, g.closed, () => { g.closed = !g.closed; keep(render); }, g.id,
+        moreMenu(`Options for ${g.name}`, [
+          { label: 'Edit', pick: () => openSetGroup(all, render, g) },
+          { label: 'Remove group', danger: true, pick: () => removeSetGroups([g], `This removes the group ${g.name}. Its replays are kept.`, render) },
+        ]));
+    }),
+    loose.length ? section('Unsorted', loose, state.looseSetsClosed, () => { state.looseSetsClosed = !state.looseSetsClosed; keep(render); }, '', null) : null,
+  ];
+}
+
 export function replays({ render }) {
   const views = allViews();
   follow();
@@ -223,7 +314,12 @@ export function replays({ render }) {
       filter('result', 'Any result', [['W', 'Wins'], ['L', 'Losses']]),
       filter('opp', 'Any opponent Pok\u00e9mon', unique(views.flatMap((v) => v.opp.preview)).map((s) => [s, s])),
       filter('lead', 'Any lead', unique(views.flatMap((v) => v.me.leads)).map((s) => [s, s]))),
-    shown.length ? shown.map((s) => setCard(s, render)) : h('p', { class: 'empty-state' }, 'No games here.'),
+    groupedSets(shown, all, render),
+    shown.length ? null : h('p', { class: 'empty-state' }, 'No games here.'),
     actionBar(
-      h('button', { onclick: () => openAddReplay(render) }, 'Add replays')));
+      h('button', { onclick: () => openAddReplay(render) }, 'Add replays'),
+      all.length ? h('button', { class: 'quiet', onclick: () => openSetGroup(all, render) }, 'New group') : null,
+      state.replayGroups.length ? moreMenu('More options', [
+        { label: 'Remove all groups', danger: true, pick: () => removeSetGroups(state.replayGroups, 'This removes every replay group. Your replays are kept.', render) },
+      ]) : null));
 }

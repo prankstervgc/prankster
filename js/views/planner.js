@@ -14,14 +14,26 @@ let clipboard = null;
 
 const persist = async (render) => { await save(); render(); };
 
-async function addMatchup(team, input, name) {
+// The group with this name, made if there is none yet.
+function groupNamed(team, name) {
+  let group = state.folders.find((f) => f.teamId === team.id && f.name === name);
+  if (!group) state.folders.push(group = { id: uid(), teamId: team.id, name, parentId: '', closed: false, auto: false, core: [] });
+  return group;
+}
+
+async function addMatchup(team, input, name, { player = '', group = '' } = {}) {
   const { sets, title, url } = await loadTeam(input);
   if (sets.length !== 6) throw new Error('That team does not have six Pok\u00e9mon.');
   const species = sets.map((s) => s.species);
-  const exists = state.matchups.some((m) => m.teamId === team.id && m.url && m.url === url);
-  if (exists) return false;
+  const exists = state.matchups.find((m) => m.teamId === team.id && m.url && m.url === url);
+  if (exists) {
+    // A team imported before it had its full label or group picks them up now.
+    if (player && exists.name === player) exists.name = name;
+    if (group && !state.folders.some((f) => f.id === exists.folderId)) exists.folderId = groupNamed(team, group).id;
+    return false;
+  }
   const megas = sets.filter((x) => megaFor(x.species, x.item, x.moves)).map((x) => x.species);
-  const home = coreGroup(state.folders.filter((f) => f.teamId === team.id), species);
+  const home = group ? groupNamed(team, group) : coreGroup(state.folders.filter((f) => f.teamId === team.id), species);
   state.matchups.push({ id: uid(), teamId: team.id, name: name || title || species.slice(0, 2).join(' and '), url, species, megas, folderId: home?.id || '', plans: [{ picks: [] }], notes: '' });
   return true;
 }
@@ -52,7 +64,6 @@ function openAdd(team, render) {
     if (isMatchPage(box.value)) {
       toast('Reading the match page.');
       html = await fetchMatchPage(box.value.trim());
-      if (!html) throw new Error('The extension could not read that page. Reload it, or copy the whole page and paste it here.');
     }
     const isTeamText = box.value.includes('\n- ');
     // Page markup says whose team each link is; otherwise take the links as they come.
@@ -72,7 +83,8 @@ function openAdd(team, render) {
       if (pastes.length > 1) toast(`Reading ${pastes.length} teams.`);
       for (const [i, paste] of pastes.entries()) {
         button.textContent = `Adding ${i + 1} of ${pastes.length}`;
-        try { added += (await addMatchup(team, paste.url, pastes.length === 1 ? name.value.trim() || paste.name : paste.name)) ? 1 : 0; }
+        const label = (pastes.length === 1 && name.value.trim()) || paste.label || paste.name;
+        try { added += (await addMatchup(team, paste.url, label, { player: paste.name, group: paste.group })) ? 1 : 0; }
         catch { failed++; }
       }
     }

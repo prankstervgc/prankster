@@ -41,9 +41,12 @@ details summary { cursor:pointer; color:var(--muted); margin:32px 0 12px }
 
 .team-card header { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px }
 .team-card .actions { margin-top:16px }
-.steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:32px; margin-top:56px }
-.steps h3 { margin:0 0 4px } .steps p { margin:0 }
-.steps > div { border-top:2px solid var(--ink); padding-top:16px }
+.setup { list-style:none; margin:0 0 16px; padding:0 }
+.step h3 { display:flex; gap:12px; align-items:center; margin:0 }
+.step h3 .muted { margin-left:auto; font-weight:400; font-size:14px }
+.step > p, .step > form, .step > div { margin:12px 0 0 }
+.step .number { display:grid; place-items:center; width:30px; height:30px; flex:none; border-radius:50%; border:2px solid var(--accent); color:var(--accent); font-size:15px }
+.step.done .number { background:var(--accent); color:var(--surface) }
 
 .tabs { display:flex; gap:24px; border-bottom:1px solid var(--line); margin-bottom:24px; flex-wrap:wrap }
 .tab { background:none; border:0; border-bottom:2px solid transparent; border-radius:0; color:var(--muted); padding:8px 0; font:600 14px var(--body); text-decoration:none }

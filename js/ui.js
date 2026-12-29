@@ -8,6 +8,7 @@ export function h(tag, attrs = {}, ...children) {
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'class') el.className = v;
     else if (k === 'value') el.value = v;
+    else if (k === 'href' && /^\s*javascript:/i.test(v)) continue; // a saved link must never run code
     else el.setAttribute(k, v === true ? '' : v);
   }
   el.append(...children.flat(Infinity).filter((c) => c != null && c !== false));
@@ -62,7 +63,7 @@ export function toast(message) {
   // Showing it again lifts the stack above any side panel or popup opened since.
   if (stack.matches(':popover-open')) stack.hidePopover();
   stack.showPopover();
-  setTimeout(() => { el.remove(); if (!stack.childElementCount) stack.remove(); }, 5000);
+  setTimeout(() => { el.remove(); if (!stack.childElementCount) stack.remove(); }, 3000 + message.length * 60); // longer messages stay longer
 }
 
 // Runs an async action from a button or form, showing any error.

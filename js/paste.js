@@ -64,30 +64,43 @@ export const isMatchPage = (value) => /^https:\/\/(www\.)?worldcupvgc\.com\/matc
 export function pagePastes(html) {
   const found = new Map();
   const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('script, style').forEach((el) => el.remove());
+  const week = doc.body.textContent.match(/(?:Stage\s+Week\s+|Week\s+(?=\d+\s*\u00b7))(\d+)/)?.[1] || '';
   for (const link of doc.querySelectorAll('a[href*="vrpastes.com/"], a[href*="pokepast.es/"]')) {
     const url = link.getAttribute('href').match(/https?:\/\/(?:www\.)?(?:pokepast\.es\/[0-9a-f]+|vrpastes\.com\/[A-Za-z0-9]+)/)?.[0];
     if (!url || found.has(url)) continue;
-    let name = '';
+    let name = '', country = '';
     // The closest box around the link that also names a player, without reaching into other rows.
     for (let box = link.parentElement; box && !name; box = box.parentElement) {
       if (box.querySelectorAll('a[href*="vrpastes.com/"], a[href*="pokepast.es/"]').length > 1) break;
       const player = box.querySelector('a[href*="/players/"][title]');
       name = player?.getAttribute('title').trim() || '';
+      const slug = player?.getAttribute('href').match(/\/teams\/([a-z0-9-]+)\/players\//)?.[1];
+      if (slug) {
+        country = doc.querySelector(`a[href$="/teams/${slug}"]`)?.textContent.trim()
+          || slug.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+      }
     }
-    found.set(url, name);
+    found.set(url, { url, name, group: country, label: name && week ? `${name} - Week ${week}` : name });
   }
-  return [...found].map(([url, name]) => ({ url, name }));
+  return [...found.values()];
 }
 
-// Asks the extension for a page. Resolves to '' when there is no extension that can.
+// Asks the extension for a page. Rejects with what went wrong, so it can be put right.
 export function fetchMatchPage(url) {
-  return new Promise((resolve) => {
-    let timer = setTimeout(() => done(''), 1500);
-    function done(html) { clearTimeout(timer); window.removeEventListener('message', hear); resolve(html); }
+  const copy = ' Or open the match page, press Cmd+A then Cmd+C, and paste it here.';
+  return new Promise((resolve, reject) => {
+    let timer = setTimeout(() => fail('No extension answered on this address. Reload the extension, then this page. The website needs the copy downloaded from it.'), 1500);
+    function stop() { clearTimeout(timer); window.removeEventListener('message', hear); }
+    function fail(why) { stop(); reject(new Error(why + copy)); }
     function hear(event) {
       if (event.source !== window || event.data?.url !== url) return;
-      if (event.data.type === 'vgc-page-started') { clearTimeout(timer); timer = setTimeout(() => done(''), 20000); }
-      if (event.data.type === 'vgc-page-result') done(event.data.html);
+      const { type, html, error, stale } = event.data;
+      if (type === 'vgc-page-started') { clearTimeout(timer); timer = setTimeout(() => fail('The match page took too long to load.'), 20000); }
+      if (type !== 'vgc-page-result') return;
+      if (html) { stop(); resolve(html); }
+      else if (stale) fail('The extension is an older copy. Reload it in chrome://extensions, then reload this page.');
+      else fail(`The extension could not fetch the page (${error || 'no reason given'}).`);
     }
     window.addEventListener('message', hear);
     window.postMessage({ type: 'vgc-page', url }, location.origin);
@@ -96,14 +109,20 @@ export function fetchMatchPage(url) {
 
 export const isStandings = (value) => /^https:\/\/circuit\.victoryroad\.pro\/tournament\/[a-z0-9-]+\/?(#.*)?$/i.test(value.trim());
 
+const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`;
+
 // The teams on a Victory Road standings page, best placed first.
 export function standingsPastes(html) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
+  const tournament = doc.querySelector('h1')?.textContent.trim() || '';
   return [...doc.querySelectorAll('tr')].map((row) => ({
     place: Number(row.querySelector('.c-pos')?.textContent),
     name: row.querySelector('.jug')?.textContent.trim() || '',
+    group: tournament,
     url: row.querySelector('a[href*="vrpastes.com/"], a[href*="pokepast.es/"]')?.getAttribute('href') || '',
-  })).filter((p) => p.place && p.url).sort((a, b) => a.place - b.place);
+  })).filter((p) => p.place && p.url)
+    .map((p) => ({ ...p, label: p.name && `${p.name} - ${ordinal(p.place)}` }))
+    .sort((a, b) => a.place - b.place);
 }
 
 // Victory Road lets any website read its pages, so no extension is needed.

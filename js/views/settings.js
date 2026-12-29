@@ -11,12 +11,12 @@ function download() {
 }
 
 // How to add the extension. The download only exists on the published website.
-function installSteps() {
+export function installSteps() {
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);
   return h('div', {},
     local ? null : h('p', {}, h('a', { class: 'button quiet', href: 'prankster-extension.zip', download: '' }, 'Download extension')),
     h('ol', { class: 'muted' },
-      h('li', {}, local ? 'In Chrome, open chrome://extensions and turn on Developer mode.' : 'Unzip the download. In Chrome, open chrome://extensions and turn on Developer mode.'),
+      h('li', {}, local ? 'In Chrome, open chrome://extensions and turn on Developer mode.' : 'Unzip the download and keep the folder. In Chrome, open chrome://extensions and turn on Developer mode.'),
       h('li', {}, local ? 'Click Load unpacked and choose the extension folder.' : 'Click Load unpacked and choose the unzipped folder.'),
       h('li', {}, 'Reload this page and any open Showdown tab.')));
 }

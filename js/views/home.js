@@ -4,7 +4,8 @@ import { renameTeam, changeTeam, deleteTeam, offerCopy } from '../teams.js';
 import { recentSix } from '../model.js';
 import { state, save, uid, games } from '../store.js';
 import { loadTeam } from '../paste.js';
-import { sync } from '../showdown.js';
+import { sync, extensionSeen } from '../showdown.js';
+import { installSteps } from './settings.js';
 import { view } from '../model.js';
 
 export async function addTeam(input, name) {
@@ -52,9 +53,26 @@ export function home({ render }) {
         team.id === active?.id ? null : h('button', { class: 'link', onclick: async () => { state.teamId = team.id; await save(); toast(`${team.name} is now your active team.`); render(); } }, 'Make active')));
   };
 
-  const form = h('section', { class: 'card' },
-    h('h2', {}, state.teams.length ? 'Add a team' : 'Your details'),
-    h('form', { onsubmit: submit }, username, paste, h('button', {}, state.teams.length ? 'Add team' : 'Show my team')));
+  const fields = h('form', { onsubmit: submit }, username, paste, h('button', {}, state.teams.length ? 'Add team' : 'Show my team'));
+
+  // Shown until there is a team and the extension has answered, or until it is hidden.
+  const setup = !state.setupHidden && (!state.teams.length || !extensionSeen);
+  const step = (n, title, done, ...body) => h('li', { class: `card step${done ? ' done' : ''}` },
+    h('h3', {}, h('span', { class: 'number', 'aria-hidden': 'true' }, done ? '\u2713' : n), title, done ? h('span', { class: 'muted' }, 'Done') : null),
+    body);
+  const steps = setup && h('section', {},
+    h('h2', {}, 'Get set up'),
+    h('ol', { class: 'setup' },
+      step(1, 'Add your Showdown name and team', state.teams.length > 0,
+        state.teams.length ? null : [h('p', { class: 'muted' }, 'Your recent public replays are brought in straight away.'), fields]),
+      step(2, 'Add the Chrome extension', extensionSeen,
+        extensionSeen ? null : [
+          h('p', { class: 'muted' }, 'It records the battles you play on Showdown, private ones too, and sends them here. After each battle it also has Showdown save a replay, which others can find unless a player ticked \u201cDon\u2019t allow spectators\u201d. It works in Chrome on a computer.'),
+          installSteps()]),
+      step(3, 'Play on Showdown', games.length > 0 && extensionSeen,
+        h('p', { class: 'muted' }, 'Play as normal. Each battle shows up in Replays when it ends. Use Planner to prepare for the teams you expect to face.'))),
+    state.teams.length ? h('button', { class: 'link', onclick: async () => { state.setupHidden = true; await save(); render(); } }, 'Hide these steps') : null);
+  const form = setup && !state.teams.length ? null : h('section', { class: 'card' }, h('h2', {}, 'Add a team'), fields);
 
   const recent = recentSix(views, state.dismissed);
   const suggestion = recent && h('aside', { class: 'card prompt' },
@@ -76,15 +94,12 @@ export function home({ render }) {
 
   return h('div', {},
     pageHeader('Home'),
-    h('p', { class: 'lead' }, 'Replay saver and matchup planner.',
-      state.teams.length ? null : ' Enter your Showdown name and team to get started.'),
+    h('p', { class: 'lead' }, 'Saves your Showdown replays and helps you plan matchups.'),
+    steps,
     suggestion,
     state.teams.length ? h('section', {}, h('h2', {}, 'Your teams'),
       h('p', { class: 'muted' }, 'Each six you use has its own planner, replays and stats.'),
       state.teams.filter((t) => !t.archived).sort((a, b) => (b === active) - (a === active)).map(card)) : null,
     form,
-    state.teams.length ? null : h('section', { class: 'steps' },
-      [['Planner', 'Add the teams you face. Choose your four and keep notes for each one.'],
-        ['Replays', 'Your Showdown games are saved here by set, with what both sides brought.']]
-        .map(([title, text]) => h('div', {}, h('h3', {}, title), h('p', { class: 'muted' }, text)))));
+    state.setupHidden ? h('button', { class: 'link', onclick: async () => { state.setupHidden = false; await save(); render(); } }, 'Show setup steps') : null);
 }

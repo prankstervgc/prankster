@@ -1,6 +1,6 @@
 // Everything is kept in this browser (IndexedDB). Nothing is sent anywhere.
 const blank = () => ({
-  usernames: [], teams: [], folders: [], matchups: [], setNotes: {}, teamId: null, deleted: [], seeded: false, undo: null, dismissed: [], unsortedClosed: false,
+  usernames: [], teams: [], folders: [], matchups: [], setNotes: {}, teamId: null, deleted: [], seeded: false, undo: null, dismissed: [], unsortedClosed: false, replayGroups: [], setGroup: {}, looseSetsClosed: false, setupHidden: false,
 });
 
 export const state = blank();
@@ -60,12 +60,13 @@ export const backup = () => JSON.stringify({ app: 'vgc-companion', version: 1, s
 export async function restore(text) {
   const data = JSON.parse(text);
   if (data.app !== 'vgc-companion') throw new Error('That file is not a VGC companion backup.');
-  for (const key of ['teams', 'folders', 'matchups']) {
+  for (const key of ['teams', 'folders', 'matchups', 'replayGroups']) {
     const have = new Set(state[key].map((x) => x.id));
     state[key].push(...(data.state[key] || []).filter((x) => !have.has(x.id)));
   }
   state.usernames = [...new Set([...state.usernames, ...(data.state.usernames || [])])];
   state.setNotes = { ...data.state.setNotes, ...state.setNotes };
+  state.setGroup = { ...data.state.setGroup, ...state.setGroup };
   state.teamId ||= data.state.teamId;
   for (const game of data.games || []) {
     if (!games.some((g) => g.id === game.id)) await putGame(game);
