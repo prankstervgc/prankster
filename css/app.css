@@ -214,6 +214,18 @@ button.item.active { background:color-mix(in srgb,var(--accent) 12%,transparent)
   .set-head .team { grid-column:1 / -1; grid-row:2 } .set-head .toggle { display:none }
   .score,.record { text-align:left }
   main { padding:24px 16px 64px }
+  .top { padding:12px 16px; gap:8px }
+  .top nav { width:100%; flex-wrap:nowrap; justify-content:space-between; gap:0 }
+  .top nav a { padding:8px; font-size:min(16px,4vw); white-space:nowrap }
+  .team:has(> .mon:nth-child(6)) { display:grid; grid-template-columns:repeat(6,minmax(0,52px)); justify-content:space-between; width:100%; gap:2px }
+  .team:has(> .mon:nth-child(6)) > .mon { width:100%; height:auto; aspect-ratio:1 }
+  .tabs { gap:0 18px } .tab { white-space:nowrap } .tabs:has(> :nth-child(5)) { flex-wrap:nowrap; justify-content:space-between; gap:0 } .tabs:has(> :nth-child(5)) .tab { font-size:min(13px,3.5vw) }
+  .action-bar { flex-wrap:wrap; justify-content:center; left:12px; right:12px; bottom:12px; margin-inline:auto; border-radius:24px }
+  .glance-plan .team { flex-wrap:nowrap } .glance-plan .mon { width:34px; height:34px }
+  .slots { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px } .slot .mon { max-width:100%; height:auto; aspect-ratio:1 }
+  .filters { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:8px } .filters .trigger { width:100%; min-width:0; justify-content:space-between; gap:6px; padding-inline:12px; font-size:14px; white-space:nowrap; overflow:hidden }
+  .bar { display:none } table { font-size:14px } th,td { padding-inline:4px } table .mon { width:32px; height:32px }
+  main { padding-bottom:140px }
 }
 .name-form { margin-bottom:20px }
 
