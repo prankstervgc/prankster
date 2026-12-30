@@ -52,14 +52,13 @@ export function openShare({ team, title, about, mine, teams }) {
 
   const copy = attempt(async () => {
     const url = await link(await build());
-    const long = url.length > 2000 ? ' It is long, so some chat apps such as Discord may refuse it. The file works there.' : '';
     try {
       await navigator.clipboard.writeText(url);
-      output.replaceChildren(h('p', { class: 'muted fine' }, `Link copied.${long}`));
+      output.replaceChildren(h('p', { class: 'muted fine' }, 'Link copied.'));
       toast('Link copied.');
     } catch {
       const box = h('textarea', { class: 'share-link', readonly: true, 'aria-label': 'Link' }, url);
-      output.replaceChildren(h('p', { class: 'muted fine' }, `Copy this link.${long}`), box);
+      output.replaceChildren(h('p', { class: 'muted fine' }, 'Copy this link.'), box);
       box.select();
     }
   });
@@ -78,7 +77,7 @@ export function openShare({ team, title, about, mine, teams }) {
       h('label', { class: 'share-name' }, 'Your name', name, preview),
       h('div', { class: 'pick-list' }, tick(true, (on) => { notes = on; }, 'Include notes', 'Plan, general and replay notes')),
       replayChoices(),
-      h('p', { class: 'muted fine' }, 'Anyone with the link or file can read it, and watch any replay you attach, private ones too.'),
+      h('p', { class: 'muted fine' }, 'Copy link saves what you share online. Anyone with the link or file can read it, and watch any replay you attach, private ones too.'),
       output),
     footer: () => [
       h('button', { class: 'quiet', onclick: download }, 'Download file'),

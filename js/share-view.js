@@ -83,9 +83,21 @@
     if (first) first.open = true;
   }
 
+  // Short links name a saved copy (?s=). Older, long links carry the plans themselves (#d=).
+  async function packed() {
+    const id = new URLSearchParams(location.search).get('s');
+    if (!id) return new URLSearchParams(location.hash.slice(1)).get('d');
+    const res = await fetch('https://bnztnasoqnswzhoiwhay.supabase.co/rest/v1/rpc/get_share', {
+      method: 'POST',
+      headers: { apikey: 'sb_publishable_rMDRBseyXbp1cgMx790NRw_z4BkHtNv', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_id: id }),
+    });
+    return res.json();
+  }
+
   async function show() {
     try {
-      const data = window.SHARE || await unpack(new URLSearchParams(location.hash.slice(1)).get('d'));
+      const data = window.SHARE || await unpack(await packed());
       if (data.v !== 1) throw new Error('unknown');
       draw(data);
     } catch {

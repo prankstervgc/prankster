@@ -4,6 +4,9 @@ import { champsUrl } from './champs.js';
 import { sets } from './model.js';
 
 const PUBLIC = 'https://prankstervgc.github.io/prankster/';
+// Where shared plans are kept. This key is meant to be public: it can only save a plan or fetch one by its code.
+const STORE = 'https://bnztnasoqnswzhoiwhay.supabase.co/rest/v1/rpc/create_share';
+const KEY = 'sb_publishable_rMDRBseyXbp1cgMx790NRw_z4BkHtNv';
 
 const spriteFile = (species) => {
   const entry = find(species)?.entry;
@@ -61,10 +64,20 @@ async function pack(data) {
   return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+// Saves a copy of the plans online and gives back a short address for it.
 export async function link(data) {
   // A copy run on your own computer is no use to anyone else, so it points at the website.
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-  return `${new URL('share.html', local ? PUBLIC : location.href.split('#')[0])}#d=${await pack(data)}`;
+  const res = await fetch(STORE, {
+    method: 'POST',
+    headers: { apikey: KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_data: await pack(data) }),
+  }).catch(() => null);
+  if (!res?.ok) {
+    const why = (await res?.json().catch(() => null))?.message;
+    throw new Error(`${why || 'Could not make a link. Check your connection.'} Download file still works.`);
+  }
+  return `${new URL('share.html', local ? PUBLIC : location.href.split('#')[0])}?s=${await res.json()}`;
 }
 
 const dataUrl = async (path) => {
