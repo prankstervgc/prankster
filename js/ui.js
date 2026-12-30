@@ -91,7 +91,8 @@ function popup(trigger, items, role) {
     list = h('div', { class: 'menu', role }, items.map((item) => h('button', {
       type: 'button', class: `item${item.danger ? ' danger' : ''}`,
       role: role === 'menu' ? 'menuitem' : 'option', 'aria-selected': item.selected ? 'true' : null,
-      onclick: () => { close(true); item.pick(); },
+      // Stopped here, or a header around the menu would see the click and open or close itself.
+      onclick: (e) => { e.stopPropagation(); close(true); item.pick(); },
     }, item.label)));
     wrap.append(list);
     trigger.setAttribute('aria-expanded', 'true');

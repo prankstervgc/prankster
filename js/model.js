@@ -240,3 +240,23 @@ export const isTough = (row) => row.matches >= 3 && row.wins / row.matches < 0.5
 
 export const matchupFor = (matchups, v) =>
   matchups.find((m) => m.teamId === v.team?.id && sameTeam(m.species, v.opp.preview));
+
+// Older notes hold every plan in one box, as "Plan A: ..." paragraphs. Each of those moves to
+// its own plan; anything else stays as the general note.
+export function splitNotes(matchup) {
+  const general = [];
+  for (const part of (matchup.notes || '').split(/\n\s*\n|\n(?=\s*(?:plan\s+[a-e]|note|general)\s*:)/i)) {
+    const text = part.trim();
+    if (!text) continue;
+    const found = text.match(/^plan\s+([a-e])\s*:\s*([\s\S]*)$/i);
+    const plan = found && matchup.plans['abcde'.indexOf(found[1].toLowerCase())];
+    if (plan) plan.note = [plan.note, found[2].trim()].filter(Boolean).join('\n\n');
+    else general.push(text.replace(/^(note|general)\s*:\s*/i, ''));
+  }
+  matchup.notes = general.join('\n\n');
+  return matchup;
+}
+
+// Every note on a matchup as one piece of text.
+export const allNotes = (m) => [...m.plans.map((p, i) => p.note && `Plan ${'ABCDE'[i]}: ${p.note}`), m.notes]
+  .filter(Boolean).join('\n\n');

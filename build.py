@@ -15,6 +15,7 @@ shutil.rmtree(out, ignore_errors=True)
 out.mkdir()
 shutil.copy(root / 'index.html', out)
 shutil.copy(root / 'privacy.html', out)
+shutil.copy(root / 'share.html', out)
 for folder in ('css', 'js', 'img'):
     shutil.copytree(root / folder, out / folder, ignore=shutil.ignore_patterns('.*'))
 

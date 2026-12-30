@@ -1,6 +1,6 @@
 import { h, row, attempt, select, toast, sprite, pageHeader, confirmDialog, drawer, actionBar, moreMenu } from '../ui.js';
 import { state, save, games, putGame, removeGame, uid } from '../store.js';
-import { view, sets, matchupFor, planUsed, sameTeam, orderSlots, coreGroup, faced } from '../model.js';
+import { view, sets, matchupFor, planUsed, sameTeam, orderSlots, coreGroup, faced, allNotes } from '../model.js';
 import { addLink } from '../showdown.js';
 
 const filters = { tab: 'all', team: null, result: '', opp: '', lead: '' };
@@ -160,7 +160,7 @@ function setCard(set, render) {
           value: state.setNotes[set.id] || '',
           onSave: async (text) => { state.setNotes[set.id] = text; await save(); render(); },
         }))) : null,
-      matchup?.notes ? h('div', { class: 'set-note' }, h('h4', {}, 'Your plan'), h('p', {}, matchup.notes)) : null,
+      matchup && allNotes(matchup) ? h('div', { class: 'set-note' }, h('h4', {}, 'Your plan'), h('p', {}, allNotes(matchup))) : null,
       h('footer', {},
         h('button', { class: 'danger outline', onclick: attempt(() => deleteSet(set, render)) }, set.games.length > 1 ? 'Delete set' : 'Delete game'),
         h('span', { class: 'spacer' }),

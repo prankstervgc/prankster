@@ -5,6 +5,7 @@ import { orderSlots, cluster, shared, hasCore, coreGroup, moveTeam, moveGroup, s
 import { family, find, megaFor } from '../dex.js';
 import { activeTeam, teamPicker } from './replays.js';
 import { PACKS } from '../starter.js';
+import { openShare } from './share.js';
 
 let openId = null;
 const wanted = []; // Pokemon being searched for
@@ -371,7 +372,7 @@ function draggable(el, type, id) {
 // How far down the element the pointer is, from 0 to 1.
 const depth = (el, e) => { const r = el.getBoundingClientRect(); return (e.clientY - r.top) / r.height; };
 
-function editor(team, m, render) {
+function editor(team, m, render, share) {
   const mine = team.sets.map((s) => s.species);
   const folders = state.folders.filter((f) => f.teamId === team.id);
   const others = state.matchups.filter((o) => o.teamId === team.id && o.id !== m.id && o.plans.some((p) => p.picks.length));
@@ -387,39 +388,48 @@ function editor(team, m, render) {
       h('header', {}, h('h4', {}, `Plan ${'ABCDE'[i]}`),
         h('button', { class: 'link', onclick: () => { clipboard = [...p.picks]; toast('Plan copied.'); render(); } }, 'Copy'),
         clipboard ? h('button', { class: 'link', onclick: () => { p.picks = clipboard.filter((s) => mine.includes(s)); persist(render); } }, 'Paste') : null,
-        m.plans.length > 1 ? h('button', { class: 'link danger', onclick: () => { m.plans.splice(i, 1); persist(render); } }, 'Remove') : null),
+        m.plans.length > 1 ? h('button', { class: 'link danger', onclick: async () => {
+          if (p.note && !await confirmDialog(`This removes Plan ${'ABCDE'[i]} and its note.`, 'Remove')) return;
+          m.plans.splice(i, 1);
+          persist(render);
+        } }, 'Remove') : null),
       h('div', { class: 'slots' }, ['Lead', 'Lead', 'Back', 'Back'].map((label, n) =>
         h('div', { class: 'slot' }, sprite(p.picks[n], 'lg'), h('span', { class: 'muted' }, label)))),
       h('div', { class: 'palette', role: 'group', 'aria-label': 'Your Pok\u00e9mon' }, mine.map((s) =>
-        h('button', { class: `chip${p.picks.includes(s) ? ' on' : ''}`, 'aria-pressed': String(p.picks.includes(s)), onclick: () => toggle(s) }, sprite(s)))));
+        h('button', { class: `chip${p.picks.includes(s) ? ' on' : ''}`, 'aria-pressed': String(p.picks.includes(s)), onclick: () => toggle(s) }, sprite(s)))),
+      h('label', { class: 'note' }, `Plan ${'ABCDE'[i]} notes`, h('textarea', { rows: 3, value: p.note || '', onchange: async (e) => { p.note = e.target.value; await save(); } })));
   };
 
   return h('div', { class: 'editor' },
     similar ? h('div', { class: 'hint' }, `${similar.name} shares ${shared(similar.species, m.species)} Pok\u00e9mon with this team.`,
-      h('button', { class: 'quiet', onclick: () => { m.plans = similar.plans.map((p) => ({ picks: [...p.picks] })); m.notes ||= similar.notes; persist(render); } }, 'Use its plan')) : null,
+      h('button', { class: 'quiet', onclick: () => { m.plans = similar.plans.map((p) => ({ picks: [...p.picks], note: p.note || '' })); m.notes ||= similar.notes; persist(render); } }, 'Use its plan')) : null,
     m.plans.map(plan),
     m.plans.length < 5 ? h('button', { class: 'link add-plan', onclick: () => { m.plans.push({ picks: [] }); persist(render); } }, 'Add another plan') : null,
-    h('label', { class: 'note' }, 'Notes', h('textarea', { rows: 4, value: m.notes, onchange: async (e) => { m.notes = e.target.value; await save(); } })),
+    h('label', { class: 'note general-note' }, 'General notes', h('textarea', { rows: 2, placeholder: 'Anything that applies to every plan', value: m.notes, onchange: async (e) => { m.notes = e.target.value; await save(); } })),
     h('div', { class: 'fields' },
       h('label', {}, 'Name', h('input', { value: m.name, onchange: (e) => { m.name = e.target.value.trim() || m.name; persist(render); } })),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Group'), select([['', 'No group'], ...folders.map((f) => [f.id, folderPath(f)])], m.folderId, (id) => { m.folderId = id; persist(render); }, 'Group'))),
     h('div', { class: 'actions spread' },
-      m.url ? h('a', { href: m.url, target: '_blank', rel: 'noopener' }, 'Open paste') : h('span'),
+      h('button', { class: 'quiet', onclick: share }, 'Share plan'),
+      m.url ? h('a', { href: m.url, target: '_blank', rel: 'noopener' }, 'Open paste') : null,
       h('button', { class: 'link danger', onclick: async () => { if (await confirmDialog(`This deletes the matchup ${m.name} and its plans.`)) { state.matchups = state.matchups.filter((x) => x !== m); persist(render); } } }, 'Delete matchup')));
 }
 
-// Your notes, and your plans on their own panel so they are not mistaken for the opponent.
+// Each plan's note sits beside its picks, which have their own panel so they are not
+// mistaken for the opponent. The general note goes underneath.
 function glance(m) {
-  const plans = m.plans.map((p, i) => ({ ...p, letter: 'ABCDE'[i] })).filter((p) => p.picks.length);
+  const plans = m.plans.map((p, i) => ({ ...p, letter: 'ABCDE'[i] })).filter((p) => p.picks.length || p.note);
   const mons = (list) => h('span', { class: 'team' }, list.map((s) => sprite(s, 'sm')));
   return h('div', { class: 'glance' },
-    h('p', { class: 'glance-note' }, m.notes),
-    h('div', { class: 'glance-plans' },
-      plans.length ? plans.map((p) => h('div', { class: 'glance-plan' },
+    plans.map((p) => h('div', { class: 'glance-line' },
+      h('p', { class: 'glance-note' }, p.note || ''),
+      h('div', { class: 'glance-plan' },
         h('b', {}, `Plan ${p.letter}`),
         mons(p.picks.slice(0, 2)),
-        p.picks.length > 2 ? [h('span', { class: 'plus', title: 'Leads, then back' }, '+'), mons(p.picks.slice(2))] : null))
-        : h('span', { class: 'muted' }, 'No plan yet')));
+        p.picks.length > 2 ? [h('span', { class: 'plus', title: 'Leads, then back' }, '+'), mons(p.picks.slice(2))] : null))),
+    m.notes ? h('div', { class: 'glance-general' },
+      plans.length ? h('b', {}, 'General') : null, h('p', { class: 'glance-note' }, m.notes)) : null,
+    plans.length ? null : h('span', { class: 'muted' }, 'No plan yet'));
 }
 
 // Takes every group away and leaves the teams.
@@ -451,6 +461,19 @@ export function planner({ render }) {
 
   let visible = matchups;
 
+  const mySix = orderSlots([{ species: team.sets.map((s) => s.species), megas: team.sets.filter((x) => megaFor(x.species, x.item, x.moves)).map((x) => x.species) }], matchups.length ? matchups : undefined)[0];
+
+  // Plans go out in the order the planner shows them: each group, its subgroups first, then the rest.
+  const inOrder = (list) => {
+    const walk = (parent) => folders.filter((f) => (folders.some((x) => x.id === f.parentId) ? f.parentId : '') === parent)
+      .flatMap((f) => [...walk(f.id), ...list.filter((m) => m.folderId === f.id).map((m) => [m, f.name])]);
+    return [...walk(''), ...list.filter((m) => !folders.some((f) => f.id === m.folderId)).map((m) => [m, folders.length ? 'Unsorted' : ''])];
+  };
+  const share = (list, title, about) => openShare({
+    team, title, about, mine: mySix,
+    teams: inOrder(list).map(([matchup, group]) => ({ matchup, group, six: order.get(matchup.id) })),
+  });
+
   const matchRow = (m) => {
     const open = openId === m.id;
     const toggle = () => { openId = open ? null : m.id; render(); };
@@ -461,7 +484,7 @@ export function planner({ render }) {
         row(order.get(m.id), 'lg')),
       open ? null : glance(m));
     draggable(head, 'team', m.id);
-    const card = h('article', { class: `matchup${open ? ' open' : ''}` }, head, open ? editor(team, m, render) : null);
+    const card = h('article', { class: `matchup${open ? ' open' : ''}` }, head, open ? editor(team, m, render, () => share([m], m.name, `against ${m.name}`)) : null);
     dropTarget(card, render,
       (e) => (dragging.type === 'team' && dragging.id !== m.id ? (depth(card, e) < 0.5 ? 'before' : 'after') : null),
       (where) => moveTeam(state.matchups, dragging.id, folders.some((f) => f.id === m.folderId) ? m.folderId : '', m.id, where === 'after'));
@@ -488,6 +511,8 @@ export function planner({ render }) {
         coreOf(f).length ? [row(coreOf(f), 'sm'), f.name === coreOf(f).join(' and ') ? null : f.name] : f.name,
         h('span', { class: 'count' }, count)),
       moreMenu(`Options for ${f.name}`, [
+        ...(matchups.some((m) => inside(m.folderId, f.id))
+          ? [{ label: 'Share group', pick: () => share(matchups.filter((m) => inside(m.folderId, f.id)), f.name, `against ${f.name}`) }] : []),
         { label: 'Edit', pick: () => openGroup(render, f) },
         { label: 'Remove group', danger: true, pick: () => removeGroup(f) },
       ]));
@@ -544,7 +569,7 @@ export function planner({ render }) {
 
   return h('div', {},
     pageHeader('Planner', teamPicker(render)),
-    h('div', { class: 'your-team' }, h('span', { class: 'muted' }, team.name), row(orderSlots([{ species: team.sets.map((s) => s.species), megas: team.sets.filter((x) => megaFor(x.species, x.item, x.moves)).map((x) => x.species) }], matchups.length ? matchups : undefined)[0], 'lg')),
+    h('div', { class: 'your-team' }, h('span', { class: 'muted' }, team.name), row(mySix, 'lg')),
     matchups.length ? multiSearch({ options: species, picked: wanted, onchange: draw, label: 'Search by Pok\u00e9mon' }) : null,
     results,
     matchups.length ? null : h('p', { class: 'empty-state' }, 'Add the teams you expect to face.'),
@@ -552,6 +577,7 @@ export function planner({ render }) {
       h('button', { onclick: () => openAdd(team, render) }, 'Add teams'),
       h('button', { class: 'quiet', onclick: () => openStarters(team, render) }, 'Starter pack'),
       matchups.length ? h('button', { class: 'quiet', onclick: () => openGroup(render) }, 'New group') : null,
+      matchups.length ? h('button', { class: 'quiet', onclick: () => share(matchups, 'all plans', 'every matchup') }, 'Share all') : null,
       state.undo?.teamId === team.id ? h('button', { class: 'quiet', onclick: () => undoGrouping(render) }, 'Undo grouping') : null,
       matchups.length ? moreMenu('More options', more) : null));
 }

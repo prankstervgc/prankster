@@ -113,10 +113,21 @@ td { padding:10px 12px 10px 0; border-top:1px solid var(--line) }
 .matchup-head { display:grid; grid-template-columns:12px 1fr; gap:10px 16px; align-items:center; cursor:pointer }
 .top-line { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap }
 .matchup-head .name { font-size:18px }
-.glance { grid-column:2; display:flex; justify-content:space-between; align-items:flex-start; gap:24px; flex-wrap:wrap; font-size:13px }
-.glance-note { flex:1 1 220px; margin:0; color:var(--muted); white-space:pre-wrap }
-.glance-plans { display:flex; flex-direction:column; gap:6px; padding:10px 14px; border-radius:12px; background:color-mix(in srgb,var(--accent) 10%,var(--surface)) }
-.glance-plan { display:flex; align-items:center; gap:8px } .glance-plan b { color:var(--accent); width:48px } .glance .team { gap:2px }
+.glance { grid-column:2; font-size:13px }
+.glance-line { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:24px; align-items:center; padding:10px 0; border-top:1px solid var(--line) }
+.glance-note { margin:0; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere }
+.glance-general { padding:10px 0 2px; border-top:1px solid var(--line) }
+.glance-plan { display:flex; align-items:center; gap:8px; padding:8px 14px; border-radius:12px; background:color-mix(in srgb,var(--accent) 10%,var(--surface)) } .glance-plan b { color:var(--accent); width:48px } .glance .team { gap:2px }
+.editor label.note { display:flex; flex-direction:column; gap:6px; font-weight:600; margin-top:16px } .editor label.note textarea { font-weight:400 }
+.editor label.general-note { margin:0 0 24px }
+.drawer-body .share-name { display:flex; flex-direction:column; gap:6px; font-weight:600 }
+.drawer-body .share-name span { font-weight:400; font-size:13px }
+.share-options { display:flex; flex-direction:column; gap:20px }
+.share-options h3 { margin:6px 0 -12px }
+.share-options .pick input { accent-color:var(--accent) }
+.share-options .fine { font-size:13px; margin:0 }
+.drawer-body .share-link { flex:none; min-height:110px; word-break:break-all }
+@media (max-width:700px) { .glance-line { grid-template-columns:1fr; gap:8px } .glance-line .glance-plan { grid-row:1 } }
 .plus { color:var(--muted); font-weight:700; font-size:16px; padding:0 4px }
 button.name { background:none; border:0; color:var(--ink); text-align:left; padding:8px 0 }
 .folder { margin-bottom:16px; padding:8px 14px; border:1px solid var(--line); border-radius:var(--r); background:color-mix(in srgb,var(--line) 35%,transparent) }
@@ -165,7 +176,6 @@ button.dots:hover,button.dots[aria-expanded=true] { background:color-mix(in srgb
 .dragging .drop-out { display:block }
 
 .editor .add-plan { display:block; margin-bottom:24px }
-.editor .note { display:block; margin-bottom:16px; font-weight:600 } .editor .note textarea { display:block; margin-top:6px; font-weight:400 }
 
 .team-name { display:flex; align-items:center; gap:6px }
 .prompt { display:flex; flex-direction:column; gap:12px; border-color:var(--accent) } .prompt p { margin:0 }

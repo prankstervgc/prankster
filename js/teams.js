@@ -36,7 +36,7 @@ export function copyPlanner(from, to) {
   const mine = speciesOf(to);
   state.matchups.push(...state.matchups.filter((m) => m.teamId === from.id).map((m) => ({
     ...structuredClone(m), id: uid(), teamId: to.id, folderId: ids.get(m.folderId) || '',
-    plans: m.plans.map((p) => ({ picks: p.picks.filter((s) => mine.includes(s)) })),
+    plans: m.plans.map((p) => ({ ...p, picks: p.picks.filter((s) => mine.includes(s)) })),
   })));
 }
 

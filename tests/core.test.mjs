@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { setDex, identity, spriteId, megaFor, DATA_URL } from '../js/dex.js';
 import { parsePaste, extractPasteLinks } from '../js/paste.js';
 import { parseLog } from '../js/log.js';
-import { view, sets, stats, orderSlots, planUsed, cluster, moveTeam, moveGroup, coreGroup, faced, isTough, recentSix } from '../js/model.js';
+import { view, sets, stats, orderSlots, planUsed, cluster, moveTeam, moveGroup, coreGroup, faced, isTough, recentSix, splitNotes } from '../js/model.js';
 import { parseLink } from '../js/showdown.js';
 
 const dex = await (await fetch(DATA_URL)).json();
@@ -124,4 +124,11 @@ test('an unsaved six is suggested after two ranked games', () => {
   const found = recentSix([game(1100, 1), game(1120, 2)]);
   assert.equal(found.games, 2);
   assert.equal(recentSix([game(1100, 1), game(1120, 2)], [`six:${found.key}`]), null);
+});
+
+test('one box of notes splits into a note for each plan, keeping the rest', () => {
+  const m = splitNotes({ notes: 'Plan A: lead fast.\n\nPlan B: wait.\nNote: watch speed.\n\nPlan C: no such plan', plans: [{ picks: [] }, { picks: [] }] });
+  assert.deepEqual(m.plans.map((p) => p.note), ['lead fast.', 'wait.']);
+  assert.equal(m.notes, 'watch speed.\n\nPlan C: no such plan');
+  assert.equal(splitNotes({ notes: 'Just a thought', plans: [] }).notes, 'Just a thought');
 });

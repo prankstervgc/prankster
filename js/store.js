@@ -1,6 +1,8 @@
 // Everything is kept in this browser (IndexedDB). Nothing is sent anywhere.
+import { splitNotes } from './model.js';
+
 const blank = () => ({
-  usernames: [], teams: [], folders: [], matchups: [], setNotes: {}, teamId: null, deleted: [], seeded: false, undo: null, dismissed: [], unsortedClosed: false, replayGroups: [], setGroup: {}, looseSetsClosed: false, setupHidden: false,
+  usernames: [], teams: [], folders: [], matchups: [], setNotes: {}, teamId: null, deleted: [], seeded: false, undo: null, dismissed: [], unsortedClosed: false, replayGroups: [], setGroup: {}, looseSetsClosed: false, setupHidden: false, notesSplit: false, shareName: '',
 });
 
 export const state = blank();
@@ -22,6 +24,13 @@ export async function open() {
   db = await request(r);
   Object.assign(state, (await request(tx('meta', 'readonly').get('state'))) || {});
   games = await request(tx('games', 'readonly').getAll());
+  if (!state.notesSplit) {
+    // The notes as they were are kept aside, in case the split gets one wrong.
+    await putMeta('notes-before-split', state.matchups.map((m) => ({ id: m.id, name: m.name, notes: m.notes })));
+    state.matchups.forEach(splitNotes);
+    state.notesSplit = true;
+    await save();
+  }
 }
 
 export const save = () => request(tx('meta', 'readwrite').put({ ...state }, 'state'));
@@ -60,6 +69,7 @@ export const backup = () => JSON.stringify({ app: 'vgc-companion', version: 1, s
 export async function restore(text) {
   const data = JSON.parse(text);
   if (data.app !== 'vgc-companion') throw new Error('That file is not a VGC companion backup.');
+  if (!data.state.notesSplit) (data.state.matchups || []).forEach(splitNotes);
   for (const key of ['teams', 'folders', 'matchups', 'replayGroups']) {
     const have = new Set(state[key].map((x) => x.id));
     state[key].push(...(data.state[key] || []).filter((x) => !have.has(x.id)));
