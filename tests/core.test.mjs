@@ -111,7 +111,10 @@ test('opposing teams are tallied by their six, with bad matchups marked', () => 
   const six = ['Raichu', 'Rillaboom', 'Arcanine', 'Gholdengo', 'Milotic', 'Salamence'];
   const game = (result, setId, time) => ({ result, setId, game: { time }, opp: { name: 'x', preview: six, megas: [] } });
   const [row] = faced([game('L', 'a', 1), game('L', 'a', 2), game('W', 'b', 3)], [{ species: [...six].reverse() }]);
-  assert.deepEqual([row.games, row.wins, row.sets, !!row.matchup, isTough(row)], [3, 1, 2, true, true]);
+  // one match lost and one won, so it is not tough however many games the loss took
+  assert.deepEqual([row.games, row.matches, row.wins, row.sets, !!row.matchup, isTough(row)], [3, 2, 1, 2, true, false]);
+  const [bad] = faced([game('L', 'a', 1), game('L', 'b', 2), game('L', 'c', 3)], []);
+  assert.equal(isTough(bad), true);
 });
 
 test('an unsaved six is suggested after two ranked games', () => {

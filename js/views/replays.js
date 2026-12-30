@@ -116,7 +116,7 @@ function repeatPrompt(views, render) {
   if (!next) return null;
   return h('aside', { class: 'card prompt' },
     h('p', {}, h('strong', {}, `You've played this team ${next.sets} times and it isn't in your planner.`),
-      h('span', { class: 'muted' }, ` You won ${next.wins} of ${next.games} games.`)),
+      h('span', { class: 'muted' }, ` You won ${next.wins} of ${next.matches} ${next.matches === 1 ? 'match' : 'matches'}.`)),
     row(orderSlots([{ species: next.species, megas: next.megas }])[0]),
     h('div', { class: 'actions' },
       h('button', { class: 'quiet', onclick: attempt(async () => { await addOpponent(next.team, next); toast('Added to your planner.'); render(); }) }, 'Add to planner'),

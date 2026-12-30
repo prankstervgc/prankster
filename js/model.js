@@ -46,6 +46,11 @@ export function sets(views) {
   }).sort((a, b) => b.time - a.time);
 }
 
+// One result for each match: a best-of-three counts once, for whoever took more games.
+// A match that is level has no result yet, so it is left out.
+export const matches = (views) => sets(views).filter((s) => s.wins !== s.losses)
+  .map((s) => ({ ...s.games[0], result: s.wins > s.losses ? 'W' : 'L' }));
+
 const tally = (map, key, won) => {
   const row = map.get(key) || { key, games: 0, wins: 0 };
   row.games++;
@@ -56,15 +61,15 @@ const tally = (map, key, won) => {
 export function stats(views) {
   const brought = new Map(), led = new Map(), pairs = new Map(), mega = new Map(), against = new Map();
   const moves = {};
-  let wins = 0;
+  // Who you faced is judged by the match. What you picked can change each game.
+  const played = matches(views);
+  for (const v of played) v.opp.preview.forEach((s) => tally(against, s, v.result === 'W'));
   for (const v of views) {
     const won = v.result === 'W';
-    if (won) wins++;
     v.me.brought.forEach((s) => tally(brought, s, won));
     v.me.leads.forEach((s) => tally(led, s, won));
     v.me.megas.forEach((s) => tally(mega, s, won));
     if (v.me.leads.length === 2) tally(pairs, [...v.me.leads].sort().join(' + '), won);
-    v.opp.preview.forEach((s) => tally(against, s, won));
     for (const [mon, used] of Object.entries(v.me.moves)) {
       moves[mon] ||= {};
       for (const [move, n] of Object.entries(used)) moves[mon][move] = (moves[mon][move] || 0) + n;
@@ -72,7 +77,7 @@ export function stats(views) {
   }
   const rows = (map) => [...map.values()].sort((a, b) => b.games - a.games || b.wins - a.wins);
   return {
-    games: views.length, wins, brought: rows(brought), led: rows(led), pairs: rows(pairs),
+    games: views.length, matches: played.length, wins: played.filter((v) => v.result === 'W').length, brought: rows(brought), led: rows(led), pairs: rows(pairs),
     mega: rows(mega), against: rows(against), moves,
   };
 }
@@ -198,19 +203,21 @@ export function faced(views, matchups) {
   for (const v of [...views].sort((a, b) => a.game.time - b.game.time)) {
     if (v.opp.preview.length !== 6) continue;
     const key = v.opp.preview.map(family).sort().join();
-    const row = map.get(key) || { key, species: v.opp.preview, games: 0, wins: 0, sets: new Set(), megas: new Set(), views: [] };
-    row.games++;
-    if (v.result === 'W') row.wins++;
-    row.sets.add(v.setId);
+    const row = map.get(key) || { key, species: v.opp.preview, megas: new Set(), views: [] };
     v.opp.megas.forEach((s) => row.megas.add(s));
     row.name = v.opp.name; // the latest person you met with it
     row.views.push(v);
     map.set(key, row);
   }
-  return [...map.values()].map((row) => ({
-    ...row, sets: row.sets.size, megas: [...row.megas],
-    matchup: matchups.find((m) => sameTeam(m.species, row.species)),
-  })).sort((a, b) => a.wins / a.games - b.wins / b.games || b.games - a.games);
+  const rate = (row) => (row.matches ? row.wins / row.matches : 1);
+  return [...map.values()].map((row) => {
+    const played = matches(row.views);
+    return {
+      ...row, games: row.views.length, sets: sets(row.views).length, matches: played.length,
+      wins: played.filter((v) => v.result === 'W').length, megas: [...row.megas],
+      matchup: matchups.find((m) => sameTeam(m.species, row.species)),
+    };
+  }).sort((a, b) => rate(a) - rate(b) || b.matches - a.matches);
 }
 
 // A six you keep playing ranked with that is not saved as a team yet: the most recent first.
@@ -229,7 +236,7 @@ export function recentSix(views, dismissed = []) {
 }
 
 // A bad matchup: under half won, over enough games to mean something.
-export const isTough = (row) => row.games >= 3 && row.wins / row.games < 0.5;
+export const isTough = (row) => row.matches >= 3 && row.wins / row.matches < 0.5;
 
 export const matchupFor = (matchups, v) =>
   matchups.find((m) => m.teamId === v.team?.id && sameTeam(m.species, v.opp.preview));
