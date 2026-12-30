@@ -118,7 +118,8 @@ td { padding:10px 12px 10px 0; border-top:1px solid var(--line) }
 .glance-note { margin:0; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere }
 .glance-general { padding:10px 0 2px; border-top:1px solid var(--line) }
 .glance-plan { display:flex; align-items:center; gap:8px; padding:8px 14px; border-radius:12px; background:color-mix(in srgb,var(--accent) 10%,var(--surface)) } .glance-plan b { color:var(--accent); width:48px } .glance .team { gap:2px }
-.editor label.note { display:flex; flex-direction:column; gap:6px; font-weight:600; margin-top:16px } .editor label.note textarea { font-weight:400 }
+.editor label.note { display:flex; flex-direction:column; gap:6px; font-weight:600; margin-top:16px } .editor label.note textarea { font-weight:400; field-sizing:content; min-height:100px }
+.editor label.general-note textarea { min-height:150px }
 .editor label.general-note { margin:0 0 24px }
 .drawer-body .share-name { display:flex; flex-direction:column; gap:6px; font-weight:600 }
 .drawer-body .share-name span { font-weight:400; font-size:13px }
