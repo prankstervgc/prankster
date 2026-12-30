@@ -27,7 +27,7 @@ export const describe = (set) => ({
 const replay = (set, notes, setNotes) => {
   const { result, opponent, when } = describe(set);
   return {
-    result, when: `${when}, against ${opponent}${notes && setNotes[set.id] ? `. ${setNotes[set.id]}` : ''}`,
+    result, opponent, date: when, note: (notes && setNotes[set.id]) || '',
     games: set.games.filter((g) => g.game.url).map((v) => ({
       number: v.number, outcome: { W: 'won', L: 'lost', T: 'tied' }[v.result], url: v.game.url,
       me: [v.me.leads, v.me.brought], them: [v.opp.leads, v.opp.brought], note: (notes && v.game.note) || '',

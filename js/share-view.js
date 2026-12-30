@@ -27,12 +27,25 @@
       const back = brought.filter((s) => !leads.includes(s));
       return el('div', { className: 'side' }, el('small', { textContent: who }), leads.map(mon), back.length ? el('em', { textContent: '+' }) : null, back.map(mon));
     };
-    const replays = (list) => el('div', { className: 'replays' }, el('h3', { textContent: 'Replays' }), list.map((r) => el('div', {},
-      el('p', { className: 'match' }, r.result, el('span', { textContent: r.when })),
-      r.games.map((g) => el('div', { className: 'game' },
-        el('div', { className: 'ghead' }, el('span', { textContent: `Game ${g.number}, ${g.outcome}` }),
-          REPLAY.test(g.url) ? el('a', { href: g.url, target: '_blank', rel: 'noopener noreferrer', textContent: 'Watch replay' }) : null),
-        side('You', g.me), side('Them', g.them), g.note ? el('p', { textContent: g.note }) : null)))));
+    // Plans shared before the match note had its own field carry "date, against name. note" in one line.
+    const heading = (r) => {
+      if (r.opponent !== undefined) return r;
+      const [, date = '', opponent = '', note = ''] = /^([^,]*), against (.*?)(?:\. ([\s\S]*))?$/.exec(r.when || '') || [];
+      return { ...r, date, opponent, note };
+    };
+    const match = (r) => {
+      const tone = r.result.startsWith('Won') ? ' won' : r.result.startsWith('Lost') ? ' lost' : '';
+      return el('div', { className: 'match' },
+        el('div', { className: 'mhead' }, el('span', { className: `score${tone}`, textContent: r.result }),
+          r.opponent ? el('strong', { textContent: `vs ${r.opponent}` }) : null, el('time', { textContent: r.date })),
+        r.note ? el('div', { className: 'takeaway' }, el('h4', { textContent: 'Match notes' }), el('p', { textContent: r.note })) : null,
+        el('div', { className: 'games' }, r.games.map((g) => el('div', { className: 'game' },
+          el('strong', { textContent: `Game ${g.number}, ${g.outcome}` }),
+          el('div', {}, side('You', g.me), side('Them', g.them)),
+          REPLAY.test(g.url) ? el('a', { href: g.url, target: '_blank', rel: 'noopener noreferrer', textContent: 'Watch replay' }) : null,
+          g.note ? el('p', { textContent: g.note }) : null))));
+    };
+    const replays = (list) => el('div', { className: 'replays' }, el('h3', { textContent: 'Replays' }), list.map((r) => match(heading(r))));
 
     const card = (team) => {
       const noted = team.plans.some((p) => p.note);
