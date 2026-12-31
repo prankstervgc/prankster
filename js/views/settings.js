@@ -42,7 +42,7 @@ export function settings({ render }) {
 
   const unsaved = unsavedGames().length;
 
-  return h('div', {},
+  return h('div', { class: 'narrow' },
     pageHeader('Settings'),
     h('section', { class: 'card' }, h('h2', {}, 'Showdown usernames'),
       state.usernames.length ? h('ul', { class: 'names' }, state.usernames.map((name) => h('li', {}, name,

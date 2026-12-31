@@ -51,7 +51,7 @@ export function payload({ owner, teamName, about, mine, teams, notes, setNotes }
   return {
     v: 1,
     heading: owner ? `${owner}'s game plan${list.length === 1 ? '' : 's'}` : teamName,
-    sub: owner ? `${teamName}, ${about}` : `Game plan${list.length === 1 ? '' : 's'} ${about}`,
+    sub: owner ? `${teamName}, ${about}` : `Game plan${list.length === 1 ? '' : 's'} ${about === 'every matchup' ? 'for every matchup' : about}`,
     mine, teams: list, img,
   };
 }
@@ -93,7 +93,7 @@ export async function file(data) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escape(data.heading)}</title>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
 <style>${css}</style></head><body><main id="app"></main>
 <script>window.SHARE=${JSON.stringify({ ...data, img }).replace(/</g, '\\u003c')}</script>
 <script>${script}</script></body></html>`;

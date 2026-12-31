@@ -1,4 +1,4 @@
-import { h, toast } from './ui.js';
+import { h, toast, liquid } from './ui.js';
 import { setDex, DATA_URL } from './dex.js';
 import { open, state, getMeta, putMeta } from './store.js';
 import { sync, listenForExtension } from './showdown.js';
@@ -10,6 +10,11 @@ import { settings } from './views/settings.js';
 
 const app = document.getElementById('app');
 const routes = { '': home, replays, stats: statsView, planner, settings };
+
+for (const a of document.querySelectorAll('.top nav a')) {
+  a.classList.add('lq');
+  a.replaceChildren(...liquid(a.textContent.trim()));
+}
 
 function render() {
   const [, name = ''] = location.hash.split('/');

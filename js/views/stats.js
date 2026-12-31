@@ -1,4 +1,4 @@
-import { h, sprite, row, attempt, toast, percent, pageHeader } from '../ui.js';
+import { h, sprite, row, attempt, toast, percent, pageHeader, liquid } from '../ui.js';
 import { stats, faced, isTough, planUsed, orderSlots } from '../model.js';
 import { state } from '../store.js';
 import { allViews, activeTeam, teamPicker, addOpponent } from './replays.js';
@@ -65,6 +65,6 @@ export function statsView({ render }) {
       ? `${percent(data.wins, data.matches)} won across ${data.matches} ${data.matches === 1 ? 'match' : 'matches'}`
       : 'Stats appear after your first match.'),
     h('nav', { class: 'tabs' }, [['matchups', 'Matchups'], ['team', 'Your Pok\u00e9mon'], ['leads', 'Leads'], ['against', 'Opponents'], ['moves', 'Moves']].map(([id, label]) =>
-      h('button', { class: `tab${tab === id ? ' on' : ''}`, onclick: () => { tab = id; render(); } }, label))),
+      h('button', { class: `tab lq${tab === id ? ' on' : ''}`, onclick: () => { tab = id; render(); } }, liquid(label)))),
     content[tab]());
 }

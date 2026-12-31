@@ -109,15 +109,9 @@ td { padding:10px 12px 10px 0; border-top:1px solid var(--line) }
 
 .your-team { display:flex; align-items:center; gap:20px; flex-wrap:wrap; margin-bottom:32px }
 .matchup { background:var(--surface); border:1px solid var(--line); border-radius:var(--r); margin-bottom:12px; padding:12px 20px; box-shadow:0 1px 2px rgba(60,45,20,.06),0 4px 14px rgba(60,45,20,.07) }
-.matchup.open { padding-bottom:24px; border-color:var(--accent) }
 .matchup-head { display:grid; grid-template-columns:12px 1fr; gap:10px 16px; align-items:center; cursor:pointer }
 .top-line { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap }
 .matchup-head .name { font-size:18px }
-.glance { grid-column:2; font-size:13px }
-.glance-line { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:24px; align-items:center; padding:10px 0; border-top:1px solid var(--line) }
-.glance-note { margin:0; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere }
-.glance-general { padding:10px 0 2px; border-top:1px solid var(--line) }
-.glance-plan { display:flex; align-items:center; gap:8px; padding:8px 14px; border-radius:12px; background:color-mix(in srgb,var(--accent) 10%,var(--surface)) } .glance-plan b { color:var(--accent); width:48px } .glance .team { gap:2px }
 .editor label.note { display:flex; flex-direction:column; gap:6px; font-weight:600; margin-top:16px } .editor label.note textarea { font-weight:400; field-sizing:content; min-height:100px }
 .editor label.general-note textarea { min-height:150px }
 .editor label.general-note { margin:0 0 24px }
@@ -128,7 +122,6 @@ td { padding:10px 12px 10px 0; border-top:1px solid var(--line) }
 .share-options .pick input { accent-color:var(--accent) }
 .share-options .fine { font-size:13px; margin:0 }
 .drawer-body .share-link { flex:none; min-height:110px; word-break:break-all }
-@media (max-width:700px) { .glance-line { grid-template-columns:1fr; gap:8px } .glance-line .glance-plan { grid-row:1 } }
 .plus { color:var(--muted); font-weight:700; font-size:16px; padding:0 4px }
 button.name { background:none; border:0; color:var(--ink); text-align:left; padding:8px 0 }
 .folder { margin-bottom:16px; padding:8px 14px; border:1px solid var(--line); border-radius:var(--r); background:color-mix(in srgb,var(--line) 35%,transparent) }
@@ -138,7 +131,6 @@ button.name { background:none; border:0; color:var(--ink); text-align:left; padd
 .folder-body { padding:6px 0 0 }
 .folder.closed > header { margin-bottom:0 }
 .folder-body .folder { margin-top:8px }
-.editor { border-top:1px solid var(--line); margin-top:12px; padding-top:24px }
 .plan { margin-bottom:32px }
 .plan header { display:flex; gap:16px; align-items:center; margin-bottom:12px } .plan h4 { margin-right:auto }
 .slots { display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap }
@@ -168,7 +160,9 @@ button.dots { background:none; border:0; color:var(--muted); font-size:20px; lin
 button.dots:hover,button.dots[aria-expanded=true] { background:color-mix(in srgb,var(--accent) 10%,transparent) }
 .label { display:block; font-weight:600; margin-bottom:6px }
 .field { flex:1 }
-.handle { width:8px; height:18px; flex:none; cursor:grab; opacity:.45; background:radial-gradient(circle,var(--muted) 1.5px,transparent 2px) 0 0/4px 6px }
+/* A text box and a dropdown side by side are the same height. */
+.fields input:not([type=checkbox]), .fields button.trigger { box-sizing:border-box; height:44px }
+.handle { width:10px; height:16px; flex:none; cursor:grab; opacity:.6; background:var(--muted); -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16'%3E%3Ccircle cx='2' cy='2' r='1.5'/%3E%3Ccircle cx='2' cy='8' r='1.5'/%3E%3Ccircle cx='2' cy='14' r='1.5'/%3E%3Ccircle cx='8' cy='2' r='1.5'/%3E%3Ccircle cx='8' cy='8' r='1.5'/%3E%3Ccircle cx='8' cy='14' r='1.5'/%3E%3C/svg%3E") center/10px 16px no-repeat; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16'%3E%3Ccircle cx='2' cy='2' r='1.5'/%3E%3Ccircle cx='2' cy='8' r='1.5'/%3E%3Ccircle cx='2' cy='14' r='1.5'/%3E%3Ccircle cx='8' cy='2' r='1.5'/%3E%3Ccircle cx='8' cy='8' r='1.5'/%3E%3Ccircle cx='8' cy='14' r='1.5'/%3E%3C/svg%3E") center/10px 16px no-repeat }
 .matchup,.folder > header,.drop-out { position:relative }
 .drop-before { box-shadow:0 -4px 0 var(--accent) !important }
 .drop-after { box-shadow:0 4px 0 var(--accent) !important }
@@ -200,6 +194,7 @@ button.dots:hover,button.dots[aria-expanded=true] { background:color-mix(in srgb
 .search .tags { display:contents }
 .tag { display:flex; align-items:center; gap:6px; padding:2px 6px; border-radius:999px; background:color-mix(in srgb,var(--accent) 10%,var(--surface)); font-weight:600 }
 .tag button.icon { font-size:20px }
+.filters { align-items:flex-start } .filters .search { flex:0 1 auto; width:auto; min-width:240px; min-height:40px; box-sizing:border-box; flex-wrap:nowrap; margin:0; padding:0 12px; font-size:14px } .filters .search input { min-width:0; width:170px; padding:0; font-size:14px } .filters .search .tag { padding:0 6px; white-space:nowrap } .filters .search .tag .mon { width:24px; height:24px }
 .search .menu { min-width:260px }
 .search button.item { display:flex; align-items:center; gap:10px }
 button.item.active { background:color-mix(in srgb,var(--accent) 12%,transparent) }
@@ -221,9 +216,8 @@ button.item.active { background:color-mix(in srgb,var(--accent) 12%,transparent)
   .team:has(> .mon:nth-child(6)) > .mon { width:100%; height:auto; aspect-ratio:1 }
   .tabs { gap:0 18px } .tab { white-space:nowrap } .tabs:has(> :nth-child(5)) { flex-wrap:nowrap; justify-content:space-between; gap:0 } .tabs:has(> :nth-child(5)) .tab { font-size:min(13px,3.5vw) }
   .action-bar { flex-wrap:wrap; justify-content:center; left:12px; right:12px; bottom:12px; margin-inline:auto; border-radius:24px }
-  .glance-plan .team { flex-wrap:nowrap } .glance-plan .mon { width:34px; height:34px }
   .slots { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px } .slot .mon { max-width:100%; height:auto; aspect-ratio:1 }
-  .filters { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:8px } .filters .trigger { width:100%; min-width:0; justify-content:space-between; gap:6px; padding-inline:12px; font-size:14px; white-space:nowrap; overflow:hidden }
+  .filters { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:8px } .filters .search { grid-column:1 / -1; width:100% } .filters .search input { flex:1; width:auto } .filters .trigger { width:100%; min-width:0; justify-content:space-between; gap:6px; padding-inline:12px; font-size:14px; white-space:nowrap; overflow:hidden }
   .bar { display:none } table { font-size:14px } th,td { padding-inline:4px } table .mon { width:32px; height:32px }
   main { padding-bottom:140px }
 }

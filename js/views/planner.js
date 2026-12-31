@@ -1,4 +1,4 @@
-import { h, sprite, row, attempt, select, toast, pageHeader, confirmDialog, drawer, moreMenu, actionBar, multiSearch } from '../ui.js';
+import { h, sprite, row, attempt, select, toast, pageHeader, confirmDialog, drawer, moreMenu, actionBar, multiSearch, liquid } from '../ui.js';
 import { state, save, uid } from '../store.js';
 import { loadTeam, extractPasteLinks, isMatchPage, fetchMatchPage, pagePastes, isStandings, standingsPastes, fetchStandings } from '../paste.js';
 import { orderSlots, cluster, shared, hasCore, coreGroup, moveTeam, moveGroup, sameTeam } from '../model.js';
@@ -7,7 +7,16 @@ import { activeTeam, teamPicker } from './replays.js';
 import { PACKS } from '../starter.js';
 import { openShare } from './share.js';
 
-let openId = null;
+let openId = null; // the matchup whose editor is open
+const folded = new Set(); // matchups showing only their name and team
+let sheetShown = null; // so a redraw neither slides the editor in again nor loses its place
+let sheetTop = 0;
+let closeSheet = null;
+const shutSheet = () => { openId = sheetShown = null; sheetTop = 0; document.documentElement.classList.remove('sheet-open'); };
+window.addEventListener('hashchange', shutSheet);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && openId && !document.querySelector('dialog[open]')) closeSheet?.();
+});
 const wanted = []; // Pokemon being searched for
 let draft = { name: '', text: '', html: '' };
 let cutoff = 8; // how far down a tournament's standings to import; 0 is everyone
@@ -372,7 +381,7 @@ function draggable(el, type, id) {
 // How far down the element the pointer is, from 0 to 1.
 const depth = (el, e) => { const r = el.getBoundingClientRect(); return (e.clientY - r.top) / r.height; };
 
-function editor(team, m, render, share) {
+function editor(team, m, render) {
   const mine = team.sets.map((s) => s.species);
   const folders = state.folders.filter((f) => f.teamId === team.id);
   const others = state.matchups.filter((o) => o.teamId === team.id && o.id !== m.id && o.plans.some((p) => p.picks.length));
@@ -408,28 +417,60 @@ function editor(team, m, render, share) {
     h('label', { class: 'note general-note' }, 'General notes', h('textarea', { rows: 2, placeholder: 'Anything that applies to every plan', value: m.notes, onchange: async (e) => { m.notes = e.target.value; await save(); } })),
     h('div', { class: 'fields' },
       h('label', {}, 'Name', h('input', { value: m.name, onchange: (e) => { m.name = e.target.value.trim() || m.name; persist(render); } })),
-      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Group'), select([['', 'No group'], ...folders.map((f) => [f.id, folderPath(f)])], m.folderId, (id) => { m.folderId = id; persist(render); }, 'Group'))),
-    h('div', { class: 'actions spread' },
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Group'), select([['', 'No group'], ...folders.map((f) => [f.id, folderPath(f)])], m.folderId, (id) => { m.folderId = id; persist(render); }, 'Group'))));
+}
+// The editor in its side panel. The card stays in the list behind it.
+function sheet(team, m, six, render, share) {
+  const still = sheetShown === m.id;
+  sheetShown = m.id;
+  closeSheet = () => {
+    document.activeElement?.blur(); // saves a note that is still being typed
+    shutSheet();
+    render();
+  };
+  const body = editor(team, m, render);
+  body.addEventListener('scroll', () => { sheetTop = body.scrollTop; });
+  const panel = h('aside', { class: `sheet${still ? ' still' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': m.name, tabindex: '-1' },
+    h('header', { class: 'sheet-head' }, h('h2', {}, m.name),
+      h('button', { type: 'button', class: 'icon', 'aria-label': 'Close', onclick: () => closeSheet() }, '\u00d7'),
+      h('div', { class: 'sheet-team' }, row(six),
+        m.url ? h('a', { class: 'button quiet', href: m.url, target: '_blank', rel: 'noopener' }, 'Open paste') : null)),
+    body,
+    h('footer', { class: 'sheet-foot' },
+      h('button', { class: 'danger outline', onclick: async () => {
+        if (!await confirmDialog(`This deletes the matchup ${m.name} and its plans.`)) return;
+        state.matchups = state.matchups.filter((x) => x !== m);
+        shutSheet();
+        persist(render);
+      } }, 'Delete matchup'),
+      h('span', { class: 'spacer' }),
       h('button', { class: 'quiet', onclick: share }, 'Share plan'),
-      m.url ? h('a', { href: m.url, target: '_blank', rel: 'noopener' }, 'Open paste') : null,
-      h('button', { class: 'link danger', onclick: async () => { if (await confirmDialog(`This deletes the matchup ${m.name} and its plans.`)) { state.matchups = state.matchups.filter((x) => x !== m); persist(render); } } }, 'Delete matchup')));
+      h('button', { onclick: () => closeSheet() }, 'Done')));
+  // Once it is on the page.
+  queueMicrotask(() => { body.scrollTop = sheetTop; if (!still) panel.focus(); });
+  return [h('div', { class: 'scrim', onclick: () => closeSheet() }), panel];
 }
 
-// Each plan's note sits beside its picks, which have their own panel so they are not
-// mistaken for the opponent. The general note goes underneath.
-function glance(m) {
+// Each plan is a row: who leads, who is at the back, and the note. --o is the order on a phone,
+// where a plan's picks sit above its note. The general note goes underneath.
+function summary(m) {
   const plans = m.plans.map((p, i) => ({ ...p, letter: 'ABCDE'[i] })).filter((p) => p.picks.length || p.note);
-  const mons = (list) => h('span', { class: 'team' }, list.map((s) => sprite(s, 'sm')));
-  return h('div', { class: 'glance' },
-    plans.map((p) => h('div', { class: 'glance-line' },
-      h('p', { class: 'glance-note' }, p.note || ''),
-      h('div', { class: 'glance-plan' },
-        h('b', {}, `Plan ${p.letter}`),
-        mons(p.picks.slice(0, 2)),
-        p.picks.length > 2 ? [h('span', { class: 'plus', title: 'Leads, then back' }, '+'), mons(p.picks.slice(2))] : null))),
-    m.notes ? h('div', { class: 'glance-general' },
-      plans.length ? h('b', {}, 'General') : null, h('p', { class: 'glance-note' }, m.notes)) : null,
-    plans.length ? null : h('span', { class: 'muted' }, 'No plan yet'));
+  if (!plans.length && !m.notes) return null;
+  const at = (order, tag, cls, ...kids) => h(tag, { class: cls, style: `--o:${order}` }, kids);
+  const picks = (list) => list.map((s) => sprite(s, 'sm'));
+  return h('div', { class: 'lp-plans' },
+    plans.length ? [at(0, 'i', 'lp-rule'), ['', 'Lead', 'Back', ''].map((label) => at(0, 'span', label ? 'lp-head' : 'lp-head lp-gap', label))] : null,
+    plans.map((p, i) => {
+      const n = (i + 1) * 10;
+      return [
+        i ? at(n, 'i', 'lp-rule') : null,
+        at(n + 1, 'b', null, `Plan ${p.letter}`),
+        at(n + 1, 'div', 'lp-pair lp-lead', picks(p.picks.slice(0, 2))),
+        at(n + 1, 'div', 'lp-pair lp-back', picks(p.picks.slice(2))),
+        at(n + 2, 'p', 'lp-note', p.note || ''),
+      ];
+    }),
+    m.notes ? [plans.length ? at(998, 'i', 'lp-rule') : null, at(999, 'p', 'lp-note lp-general', plans.length ? h('b', {}, 'General') : null, m.notes)] : null);
 }
 
 // Takes every group away and leaves the teams.
@@ -475,16 +516,29 @@ export function planner({ render }) {
   });
 
   const matchRow = (m) => {
-    const open = openId === m.id;
-    const toggle = () => { openId = open ? null : m.id; render(); };
-    const head = h('div', { class: 'matchup-head', onclick: (e) => { if (!e.target.closest('button')) toggle(); } },
+    const plans = summary(m);
+    const count = m.plans.filter((x) => x.picks.length || x.note).length;
+    const edit = () => { openId = m.id; render(); };
+    const shut = plans && folded.has(m.id);
+    // With a plan, clicking the card folds it away; without one, it opens the editor.
+    const press = () => {
+      if (!plans) return edit();
+      if (String(window.getSelection())) return; // someone is copying a note
+      if (folded.has(m.id)) folded.delete(m.id); else folded.add(m.id);
+      render();
+    };
+    const head = h('div', { class: `matchup-head${shut ? ' collapsed' : ''}`, onclick: (e) => { if (!e.target.closest('button.lp-open,button.lp-fold,button.name')) press(); } },
       h('span', { class: 'handle', 'aria-hidden': 'true' }),
-      h('div', { class: 'top-line' },
-        h('button', { class: 'name', 'aria-expanded': String(open), onclick: toggle }, m.name),
-        row(order.get(m.id), 'lg')),
-      open ? null : glance(m));
+      h('div', { class: 'lp-title' },
+        plans ? h('button', { class: 'lp-fold', 'aria-expanded': String(!shut), 'aria-label': `${shut ? 'Show' : 'Hide'} plans for ${m.name}`, onclick: press }, shut ? '\u25b8' : '\u25be')
+          : h('span', { class: 'lp-blank' }),
+        h('button', { class: 'name', onclick: press }, m.name)),
+      row(order.get(m.id), 'lg'),
+      plans ? h('span', { class: 'lp-count' }, count > 1 ? `${count} plans` : count ? '1 plan' : 'Notes') : null,
+      h('button', { class: 'quiet lp-open', onclick: edit }, plans ? 'Edit' : 'Add plan'),
+      plans);
     draggable(head, 'team', m.id);
-    const card = h('article', { class: `matchup${open ? ' open' : ''}` }, head, open ? editor(team, m, render, () => share([m], m.name, `against ${m.name}`)) : null);
+    const card = h('article', { class: 'matchup' }, head);
     dropTarget(card, render,
       (e) => (dragging.type === 'team' && dragging.id !== m.id ? (depth(card, e) < 0.5 ? 'before' : 'after') : null),
       (where) => moveTeam(state.matchups, dragging.id, folders.some((f) => f.id === m.folderId) ? m.folderId : '', m.id, where === 'after'));
@@ -508,7 +562,8 @@ export function planner({ render }) {
       h('span', { class: 'handle', 'aria-hidden': 'true' }),
       h('button', { class: 'folder-name', 'aria-expanded': String(!closed), 'aria-label': `${f.name}, ${count} teams` },
         h('span', { class: 'chevron' }, closed ? '\u25b8' : '\u25be'),
-        coreOf(f).length ? [row(coreOf(f), 'sm'), f.name === coreOf(f).join(' and ') ? null : f.name] : f.name,
+        coreOf(f).length ? row(coreOf(f), 'sm') : null,
+        coreOf(f).length && f.name === coreOf(f).join(' and ') ? null : h('span', { class: 'lq' }, liquid(f.name)),
         h('span', { class: 'count' }, count)),
       moreMenu(`Options for ${f.name}`, [
         ...(matchups.some((m) => inside(m.folderId, f.id))
@@ -567,17 +622,26 @@ export function planner({ render }) {
   }
   draw();
 
-  return h('div', {},
+  const opened = matchups.find((m) => m.id === openId);
+  document.documentElement.classList.toggle('sheet-open', !!opened);
+  const phone = window.matchMedia('(max-width:720px)').matches;
+  // A phone has room for two buttons, so the rest go in the menu.
+  const extra = matchups.length ? [
+    { label: 'New group', pick: () => openGroup(render) },
+    { label: 'Share all', pick: () => share(matchups, 'all plans', 'every matchup') },
+  ] : [];
+
+  return h('div', { class: 'lp' },
     pageHeader('Planner', teamPicker(render)),
-    h('div', { class: 'your-team' }, h('span', { class: 'muted' }, team.name), row(mySix, 'lg')),
+    h('div', { class: 'your-team', title: team.name }, row(mySix, 'lg')),
     matchups.length ? multiSearch({ options: species, picked: wanted, onchange: draw, label: 'Search by Pok\u00e9mon' }) : null,
     results,
     matchups.length ? null : h('p', { class: 'empty-state' }, 'Add the teams you expect to face.'),
     actionBar(
       h('button', { onclick: () => openAdd(team, render) }, 'Add teams'),
       h('button', { class: 'quiet', onclick: () => openStarters(team, render) }, 'Starter pack'),
-      matchups.length ? h('button', { class: 'quiet', onclick: () => openGroup(render) }, 'New group') : null,
-      matchups.length ? h('button', { class: 'quiet', onclick: () => share(matchups, 'all plans', 'every matchup') }, 'Share all') : null,
+      phone ? null : extra.map((x) => h('button', { class: 'quiet', onclick: x.pick }, x.label)),
       state.undo?.teamId === team.id ? h('button', { class: 'quiet', onclick: () => undoGrouping(render) }, 'Undo grouping') : null,
-      matchups.length ? moreMenu('More options', more) : null));
+      matchups.length ? moreMenu('More options', phone ? [...extra, ...more] : more) : null),
+    opened ? sheet(team, opened, order.get(opened.id), render, () => share([opened], opened.name, `against ${opened.name}`)) : null);
 }

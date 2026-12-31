@@ -1,9 +1,9 @@
-import { h, row, attempt, select, toast, sprite, pageHeader, confirmDialog, drawer, actionBar, moreMenu } from '../ui.js';
+import { h, row, attempt, select, toast, sprite, pageHeader, confirmDialog, drawer, actionBar, moreMenu, multiSearch, liquid } from '../ui.js';
 import { state, save, games, putGame, removeGame, uid } from '../store.js';
 import { view, sets, matchupFor, planUsed, sameTeam, orderSlots, coreGroup, faced, allNotes } from '../model.js';
 import { addLink } from '../showdown.js';
 
-const filters = { tab: 'all', team: null, result: '', opp: '', lead: '' };
+const filters = { tab: 'all', team: null, result: '', opp: [], lead: [] };
 const expanded = new Set();
 
 export const allViews = () => games.map((g) => view(g, state.usernames, state.teams));
@@ -295,15 +295,21 @@ export function replays({ render }) {
   const outcome = (s) => (s.wins > s.losses ? 'W' : s.losses > s.wins ? 'L' : 'T');
   const shown = (filters.tab === 'review' ? todo : filters.tab === 'reviewed' ? done : all).filter((s) => (!filters.result || outcome(s) === filters.result) && s.games.some((v) =>
     mine(v) &&
-    (!filters.opp || v.opp.preview.includes(filters.opp)) &&
-    (!filters.lead || v.me.leads.includes(filters.lead))));
+    filters.opp.every((mon) => v.opp.preview.includes(mon)) &&
+    filters.lead.every((mon) => v.me.leads.includes(mon))));
 
   const tab = (id, label, n) => h('button', {
-    class: `tab${filters.tab === id ? ' on' : ''}`,
+    class: `tab lq${filters.tab === id ? ' on' : ''}`,
     onclick: () => { filters.tab = id; render(); },
-  }, label, h('span', { class: 'count' }, n));
+  }, liquid(`${label} ${n}`, label, h('span', { class: 'count' }, n)));
 
   const filter = (key, label, options) => select([['', label], ...options], filters[key], (v) => { filters[key] = v; render(); }, label);
+
+  // The page is redrawn after a pick, so the cursor is put back in the same box.
+  const search = (i, options, picked, label) => multiSearch({
+    options, picked, label,
+    onchange: () => { render(); document.querySelectorAll('.filters .search input')[i]?.focus(); },
+  });
 
   return h('div', {},
     pageHeader('Replays'),
@@ -312,8 +318,8 @@ export function replays({ render }) {
     h('div', { class: 'filters' },
       state.teams.length ? filter('team', 'All teams', [...state.teams.map((t) => [t.id, t.name]), ['none', 'No saved team']]) : null,
       filter('result', 'Any result', [['W', 'Wins'], ['L', 'Losses']]),
-      filter('opp', 'Any opponent Pok\u00e9mon', unique(views.flatMap((v) => v.opp.preview)).map((s) => [s, s])),
-      filter('lead', 'Any lead', unique(views.flatMap((v) => v.me.leads)).map((s) => [s, s]))),
+      search(0, unique(views.flatMap((v) => v.opp.preview)), filters.opp, 'Any opponent Pok\u00e9mon'),
+      search(1, unique(views.flatMap((v) => v.me.leads)), filters.lead, 'Any lead')),
     groupedSets(shown, all, render),
     shown.length ? null : h('p', { class: 'empty-state' }, 'No games here.'),
     actionBar(

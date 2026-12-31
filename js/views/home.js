@@ -92,7 +92,7 @@ export function home({ render }) {
       }) }, 'Save as a team'),
       h('button', { class: 'link', onclick: async () => { state.dismissed.push(`six:${recent.key}`); await save(); render(); } }, 'Not now')));
 
-  return h('div', {},
+  return h('div', { class: 'narrow' },
     pageHeader('Home'),
     h('p', { class: 'lead' }, 'Saves your Showdown replays and helps you plan matchups.'),
     steps,

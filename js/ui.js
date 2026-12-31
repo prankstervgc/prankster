@@ -26,6 +26,13 @@ export function sprite(species, size = 'md') {
   return img;
 }
 
+// A label with the hover effect: the text, and a panel holding it letter by letter.
+export function liquid(text, ...shown) {
+  const face = h('span', { class: 'lq-face', 'data-text': shown.length ? null : text }, shown.length ? shown : text);
+  const over = h('span', { class: 'lq-over', 'aria-hidden': 'true' }, [...text].map((char, i) => h('span', { style: `--i:${i}` }, char === ' ' ? '\u00a0' : char)));
+  return [face, over];
+}
+
 export const row = (species, size) => h('span', { class: 'team' }, species.map((s) => sprite(s, size)));
 
 export const percent = (wins, games) => (games ? `${Math.round((wins / games) * 100)}%` : 'No games');
@@ -143,7 +150,7 @@ function onDismiss(dialog, dismiss) {
 
 // A side panel. Returns its close function.
 export function drawer({ title, body, footer, dismiss }) {
-  const panel = h('dialog', { class: 'drawer' });
+  const panel = h('dialog', { class: 'drawer', tabindex: '-1' });
   const close = () => { panel.close(); panel.remove(); };
   const leave = () => { close(); dismiss?.(); };
   panel.append(
@@ -153,7 +160,7 @@ export function drawer({ title, body, footer, dismiss }) {
   onDismiss(panel, leave);
   document.body.append(panel);
   panel.showModal();
-  panel.querySelector('textarea,input')?.focus();
+  (panel.querySelector('textarea,input:not([type=checkbox])') || panel).focus();
   return close;
 }
 
