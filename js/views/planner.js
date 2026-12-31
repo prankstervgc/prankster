@@ -130,13 +130,13 @@ function openStarters(team, render) {
   const close = drawer({
     title: 'Starter pack',
     body: h('div', { class: 'pick-list' }, PACKS.map((pack) => h('button', {
-      class: 'pack', onclick: () => { close(); openPack(team, pack, render); },
+      class: 'pack', onclick: () => openPack(team, pack, render, close),
     }, h('strong', {}, pack.name), h('span', { class: 'muted' }, `${pack.teams.length} teams`)))),
     footer: (done) => [h('button', { class: 'quiet', onclick: done }, 'Cancel')],
   });
 }
 
-function openPack(team, pack, render) {
+function openPack(team, pack, render, closeList) {
   const mine = state.matchups.filter((m) => m.teamId === team.id);
   const offered = pack.teams.filter((s) => !mine.some((m) => m.url === s.url));
   const picked = new Set();
@@ -162,10 +162,11 @@ function openPack(team, pack, render) {
       state.matchups.push({ id: uid(), teamId: team.id, name: s.name, url: s.url, species: [...s.species], megas: [...s.megas], folderId: group.id, plans: [{ picks: [] }], notes: '' });
     }
     done();
+    closeList();
     await persist(render);
     toast(`Added ${picked.size} ${picked.size === 1 ? 'team' : 'teams'}.`);
   };
-  const close = drawer({
+  drawer({
     title: pack.name,
     body: offered.length ? h('div', { class: 'pick-list adding' },
       h('label', { class: 'pick all' }, all, 'Select all'),
@@ -174,7 +175,7 @@ function openPack(team, pack, render) {
     footer: (done) => {
       button = h('button', { onclick: () => add(done) }, 'Add teams');
       button.disabled = true;
-      return [h('button', { class: 'quiet', onclick: () => { close(); openStarters(team, render); } }, 'Back'), button];
+      return [button];
     },
   });
 }

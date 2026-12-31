@@ -148,13 +148,19 @@ function onDismiss(dialog, dismiss) {
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); dismiss(); });
 }
 
-// A side panel. Returns its close function.
+// A side panel. Returns its close function. One opened from another panel sits over it,
+// with a back arrow in place of the cross, and closing it shows the first one again.
 export function drawer({ title, body, footer, dismiss }) {
-  const panel = h('dialog', { class: 'drawer', tabindex: '-1' });
+  const over = document.querySelector('.sheet, dialog.drawer');
+  const panel = h('dialog', { class: `drawer${over ? ' over' : ''}`, tabindex: '-1' });
+  if (over) panel.style.width = `${over.getBoundingClientRect().width}px`;
   const close = () => { panel.close(); panel.remove(); };
   const leave = () => { close(); dismiss?.(); };
   panel.append(
-    h('header', {}, h('h2', {}, title), h('button', { type: 'button', class: 'icon', 'aria-label': 'Close', onclick: leave }, '\u00d7')),
+    h('header', {},
+      over ? h('button', { type: 'button', class: 'icon back', 'aria-label': 'Back', onclick: leave }, '\u2190') : null,
+      h('h2', {}, title),
+      over ? null : h('button', { type: 'button', class: 'icon', 'aria-label': 'Close', onclick: leave }, '\u00d7')),
     h('div', { class: 'drawer-body' }, body),
     h('footer', {}, footer(close)));
   onDismiss(panel, leave);
