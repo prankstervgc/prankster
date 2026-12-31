@@ -5,7 +5,12 @@ h1,h2,.brand,.folder-name,.score,.big { font-variation-settings:'wdth' 120; font
 h1 { font-size:clamp(56px,6vw,96px); line-height:1.05; letter-spacing:-.01em; color:var(--bg); -webkit-text-stroke:3px var(--ink); paint-order:stroke fill }
 main { max-width:none; padding:8px 20px 140px }
 .site-foot { max-width:none }
-.narrow > section, .narrow > aside, .narrow > .card { max-width:820px }
+/* Home and Settings fill the page like the rest; text stays a readable width inside. */
+.narrow .card p, .narrow .card ol { max-width:70ch }
+.setup { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:20px; align-items:stretch }
+.setup > .card { margin:0 }
+.setup form > button { align-self:flex-start }
+.narrow form.inline > button { align-self:stretch }
 
 /* Header and the hover: lime rises, a pale panel opens from the middle and the letters grow in. */
 .top { background:var(--bg); border-bottom:0; padding:16px 20px }
