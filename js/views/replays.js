@@ -7,24 +7,14 @@ const filters = { tab: 'all', team: null, result: '', opp: [], lead: [] };
 const expanded = new Set();
 
 export const allViews = () => games.map((g) => view(g, state.usernames, state.teams));
-// Home sets the active team. Every page starts on it until you pick another to look at.
-let viewing = null; // team picked on Planner or Stats
-let seen; // the active team those picks were made under
+// The active team is set on Home, and every page follows it.
+let seen; // the active team the Replays filter was last set for
 const byId = (id) => state.teams.find((t) => t.id === id);
-const home = () => byId(state.teamId) || state.teams[0];
+export const activeTeam = () => byId(state.teamId) || state.teams[0];
 function follow() {
-  if (home()?.id === seen) return;
-  seen = home()?.id;
-  viewing = null;
+  if (activeTeam()?.id === seen) return;
+  seen = activeTeam()?.id;
   filters.team = null;
-}
-export const activeTeam = () => { follow(); return byId(viewing) || home(); };
-export function lookAt(id) { follow(); viewing = id; filters.team = id; }
-
-export function teamPicker(render) {
-  if (state.teams.length < 2) return null;
-  return select(state.teams.map((t) => [t.id, t.name]), activeTeam()?.id,
-    (id) => { viewing = id; render(); }, 'Team');
 }
 
 const unique = (list) => [...new Set(list)].sort();
@@ -286,7 +276,7 @@ export function replays({ render }) {
   const views = allViews();
   follow();
   // A team that has since been deleted falls back to the active one.
-  if (filters.team === null || (filters.team && filters.team !== 'none' && !byId(filters.team))) filters.team = home()?.id || '';
+  if (filters.team === null || (filters.team && filters.team !== 'none' && !byId(filters.team))) filters.team = activeTeam()?.id || '';
   const mine = (v) => !filters.team || (filters.team === 'none' ? !v.team : v.team?.id === filters.team);
   const all = sets(views).filter((s) => s.games.some(mine)); // the tabs count this team only
   const todo = all.filter((s) => !isReviewed(s));

@@ -1,4 +1,3 @@
-import { lookAt } from './replays.js';
 import { h, row, attempt, percent, toast, pageHeader, moreMenu } from '../ui.js';
 import { renameTeam, changeTeam, deleteTeam, offerCopy } from '../teams.js';
 import { recentSix } from '../model.js';
@@ -34,6 +33,8 @@ export function home({ render }) {
   });
 
   const active = state.teams.find((t) => t.id === state.teamId) || state.teams[0];
+  // Opening a team's planner or replays makes it the active team.
+  const activate = async (team) => { state.teamId = team.id; await save(); };
   const card = (team) => {
     const mine = views.filter((v) => v.team?.id === team.id);
     const wins = mine.filter((v) => v.result === 'W').length;
@@ -48,8 +49,8 @@ export function home({ render }) {
         h('span', { class: 'muted' }, mine.length ? `${mine.length} games, ${percent(wins, mine.length)} won` : 'No games yet')),
       row(team.sets.map((s) => s.species), 'lg'),
       h('div', { class: 'actions' },
-        h('a', { class: 'button quiet', href: '#/planner', onclick: () => lookAt(team.id) }, 'Planner'),
-        h('a', { class: 'button quiet', href: '#/replays', onclick: () => lookAt(team.id) }, 'Replays'),
+        h('a', { class: 'button quiet', href: '#/planner', onclick: () => activate(team) }, 'Planner'),
+        h('a', { class: 'button quiet', href: '#/replays', onclick: () => activate(team) }, 'Replays'),
         team.id === active?.id ? null : h('button', { class: 'link', onclick: async () => { state.teamId = team.id; await save(); toast(`${team.name} is now your active team.`); render(); } }, 'Make active')));
   };
 

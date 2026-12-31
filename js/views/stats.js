@@ -1,7 +1,7 @@
 import { h, sprite, row, attempt, toast, percent, pageHeader, liquid } from '../ui.js';
 import { stats, faced, isTough, planUsed, orderSlots } from '../model.js';
 import { state } from '../store.js';
-import { allViews, activeTeam, teamPicker, addOpponent } from './replays.js';
+import { allViews, activeTeam, addOpponent } from './replays.js';
 
 let tab = 'matchups';
 
@@ -60,7 +60,7 @@ export function statsView({ render }) {
   };
 
   return h('div', {},
-    pageHeader('Stats', teamPicker(render)),
+    pageHeader('Stats'),
     h('p', { class: 'big' }, data.matches
       ? `${percent(data.wins, data.matches)} won across ${data.matches} ${data.matches === 1 ? 'match' : 'matches'}`
       : 'Stats appear after your first match.'),

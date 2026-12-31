@@ -3,7 +3,7 @@ import { state, save, uid } from '../store.js';
 import { loadTeam, extractPasteLinks, isMatchPage, fetchMatchPage, pagePastes, isStandings, standingsPastes, fetchStandings } from '../paste.js';
 import { orderSlots, cluster, shared, hasCore, coreGroup, moveTeam, moveGroup, sameTeam } from '../model.js';
 import { family, find, megaFor } from '../dex.js';
-import { activeTeam, teamPicker } from './replays.js';
+import { activeTeam } from './replays.js';
 import { PACKS } from '../starter.js';
 import { openShare } from './share.js';
 
@@ -632,7 +632,7 @@ export function planner({ render }) {
   ] : [];
 
   return h('div', { class: 'lp' },
-    pageHeader('Planner', teamPicker(render)),
+    pageHeader('Planner'),
     h('div', { class: 'your-team', title: team.name }, row(mySix, 'lg')),
     matchups.length ? multiSearch({ options: species, picked: wanted, onchange: draw, label: 'Search by Pok\u00e9mon' }) : null,
     results,
